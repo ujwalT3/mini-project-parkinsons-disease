@@ -1,0 +1,175 @@
+"""Audio loading and biomedical preprocessing pipeline.
+
+Performs mono conversion, 16 kHz resampling, DC removal, 20 dB silence
+trimming, median impulse filtering, and recording quality diagnostics.
+"""
+
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import List, Tuple, Union
+
+import librosa
+import numpy as np
+import soundfile as sf
+from scipy.signal import medfilt
+
+TARGET_SR: int = 16000
+TRIM_TOP_DB: float = 20.0
+MEDIAN_KERNEL_SIZE: int = 3
+MIN_VALID_DURATION_S: float = 0.5
+RECOMMENDED_DURATION_S: float = 1.5
+
+AudioInput = Union[str, Path, bytes, io.BytesIO, Tuple[np.ndarray, int]]
+
+
+@dataclass
+class PreprocessedAudio:
+    """Container for raw and preprocessed mono 16 kHz audio plus quality metrics."""
+
+    y: np.ndarray
+    y_raw: np.ndarray
+    sr: int
+    raw_duration_s: float
+    trimmed_duration_s: float
+    rms_db: float
+    snr_estimate_db: float
+    clipping_ratio: float
+    quality_ok: bool
+    quality_warnings: List[str] = field(default_factory=list)
+
+
+def _load_audio_mono_16k(audio_input: AudioInput, target_sr: int = TARGET_SR) -> Tuple[np.ndarray, int]:
+    """Load an audio path, raw bytes buffer, or numpy array as float32 mono at target_sr."""
+    if isinstance(audio_input, tuple) and len(audio_input) == 2:
+        data, orig_sr = audio_input
+        y = np.asarray(data, dtype=np.float32)
+        if y.ndim > 1:
+            y = np.mean(y, axis=-1 if y.shape[-1] <= 8 else 0)
+        if orig_sr != target_sr:
+            y = librosa.resample(y, orig_sr=int(orig_sr), target_sr=target_sr)
+        return y.astype(np.float32), target_sr
+
+    if isinstance(audio_input, (bytes, bytearray)):
+        buf = io.BytesIO(audio_input)
+        return _load_from_stream_or_path(buf, target_sr)
+
+    if isinstance(audio_input, io.BytesIO):
+        audio_input.seek(0)
+        return _load_from_stream_or_path(audio_input, target_sr)
+
+    path = Path(audio_input)
+    if not path.exists():
+        raise FileNotFoundError(f"Audio file not found: {path}")
+    return _load_from_stream_or_path(path, target_sr)
+
+
+def _load_from_stream_or_path(source: Union[Path, io.BytesIO], target_sr: int) -> Tuple[np.ndarray, int]:
+    """Read audio via soundfile with librosa fallback, returning mono signal at target_sr."""
+    try:
+        y, orig_sr = sf.read(source, dtype="float32", always_2d=False)
+        if y.ndim > 1:
+            y = np.mean(y, axis=1)
+        if orig_sr != target_sr:
+            y = librosa.resample(y, orig_sr=int(orig_sr), target_sr=target_sr)
+        return np.asarray(y, dtype=np.float32), target_sr
+    except Exception:
+        if isinstance(source, io.BytesIO):
+            source.seek(0)
+        y, _ = librosa.load(source, sr=target_sr, mono=True)
+        return np.asarray(y, dtype=np.float32), target_sr
+
+
+def _estimate_snr_db(y: np.ndarray, frame_length: int = 512, hop_length: int = 256) -> float:
+    """Estimate speech-to-noise ratio in dB from frame-level RMS percentiles."""
+    if len(y) < frame_length:
+        return 0.0
+    rms = librosa.feature.rms(y=y, frame_length=frame_length, hop_length=hop_length)[0]
+    if len(rms) == 0:
+        return 0.0
+    signal_level = float(np.percentile(rms, 90))
+    noise_floor = float(max(np.percentile(rms, 10), 1e-7))
+    return float(20.0 * np.log10(max(signal_level, 1e-7) / noise_floor))
+
+
+def preprocess_audio(
+    audio_input: AudioInput,
+    target_sr: int = TARGET_SR,
+    top_db: float = TRIM_TOP_DB,
+    median_kernel: int = MEDIAN_KERNEL_SIZE,
+) -> PreprocessedAudio:
+    """Preprocess voice audio for clinical Praat acoustic extraction.
+
+    Steps:
+        1. Load & convert to mono, resample to 16 kHz.
+        2. Measure clipping ratio & remove DC offset.
+        3. Trim leading/trailing silence at ``top_db=20`` dB.
+        4. Apply 1D median filter (kernel=3) to suppress microphone click impulses.
+        5. Peak-normalize and compute recording quality diagnostics.
+    """
+    y_raw, sr = _load_audio_mono_16k(audio_input, target_sr=target_sr)
+    if y_raw.size == 0:
+        raise ValueError("Audio input is empty.")
+
+    raw_duration_s = float(len(y_raw) / sr)
+    clipping_ratio = float(np.mean(np.abs(y_raw) >= 0.99))
+
+    # Remove DC offset
+    y_work = y_raw - float(np.mean(y_raw))
+    peak = float(np.max(np.abs(y_work)))
+    if peak < 1e-6:
+        raise ValueError("Audio signal contains only silence (near-zero amplitude).")
+
+    # Pre-normalize before dB-referenced silence trimming
+    y_norm = y_work / peak
+    y_trimmed, _ = librosa.effects.trim(y_norm, top_db=top_db)
+
+    trimmed_duration_s = float(len(y_trimmed) / sr)
+    if trimmed_duration_s < MIN_VALID_DURATION_S:
+        raise ValueError(
+            f"Voiced audio after 20 dB silence trimming is too short ({trimmed_duration_s:.2f}s). "
+            f"Please record at least {RECOMMENDED_DURATION_S:.1f}s of sustained '/a/' phonation."
+        )
+
+    # Apply odd-sized median filter to suppress impulse clicks while preserving periodicity
+    if median_kernel >= 3 and median_kernel % 2 == 1:
+        y_clean = medfilt(y_trimmed, kernel_size=median_kernel).astype(np.float32)
+    else:
+        y_clean = y_trimmed.astype(np.float32)
+
+    clean_peak = float(np.max(np.abs(y_clean)))
+    if clean_peak > 1e-8:
+        y_clean = (y_clean / clean_peak * 0.95).astype(np.float32)
+
+    rms = float(np.sqrt(np.mean(np.square(y_clean))))
+    rms_db = float(20.0 * np.log10(max(rms, 1e-8)))
+    snr_db = _estimate_snr_db(y_raw)
+
+    warnings: List[str] = []
+    if trimmed_duration_s < RECOMMENDED_DURATION_S:
+        warnings.append(
+            f"Short phonation ({trimmed_duration_s:.2f}s). Recommend >= {RECOMMENDED_DURATION_S:.1f}s for stable APQ11/PPQ5."
+        )
+    if clipping_ratio > 0.01:
+        warnings.append(
+            f"Microphone clipping detected ({clipping_ratio * 100:.1f}% saturated samples). Move slightly farther from mic."
+        )
+    if snr_db < 10.0:
+        warnings.append(
+            f"High background noise / low SNR ({snr_db:.1f} dB). Record in a quieter environment if possible."
+        )
+
+    return PreprocessedAudio(
+        y=y_clean,
+        y_raw=y_raw.astype(np.float32),
+        sr=sr,
+        raw_duration_s=raw_duration_s,
+        trimmed_duration_s=trimmed_duration_s,
+        rms_db=rms_db,
+        snr_estimate_db=snr_db,
+        clipping_ratio=clipping_ratio,
+        quality_ok=len(warnings) == 0,
+        quality_warnings=warnings,
+    )

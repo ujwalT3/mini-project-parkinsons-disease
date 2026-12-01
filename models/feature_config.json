@@ -1,0 +1,246 @@
+{
+  "feature_order": [
+    "fo_hz",
+    "jitter_local",
+    "jitter_abs",
+    "jitter_rap",
+    "jitter_ppq5",
+    "shimmer_local",
+    "shimmer_db",
+    "shimmer_apq3",
+    "shimmer_apq5",
+    "shimmer_apq11",
+    "nhr",
+    "hnr"
+  ],
+  "risk_thresholds": {
+    "low_max": 0.35,
+    "moderate_max": 0.65
+  },
+  "features": {
+    "fo_hz": {
+      "display_name": "Fundamental Frequency (F0)",
+      "short_name": "Mean Pitch (F0)",
+      "unit": "Hz",
+      "healthy_range": [
+        85.0,
+        255.0
+      ],
+      "pd_direction": "lower",
+      "description": "Average vocal fold vibration rate; reduced modulation (monopitch) or altered baseline often accompanies hypokinetic dysarthria."
+    },
+    "jitter_local": {
+      "display_name": "Jitter (Local)",
+      "short_name": "Jitter Local",
+      "unit": "ratio",
+      "healthy_range": [
+        0.0002,
+        0.0045
+      ],
+      "pd_direction": "higher",
+      "description": "Cycle-to-cycle frequency perturbation relative to mean period; elevated values reflect vocal fold micro-instability."
+    },
+    "jitter_abs": {
+      "display_name": "Jitter (Absolute)",
+      "short_name": "Jitter Abs",
+      "unit": "s",
+      "healthy_range": [
+        1e-06,
+        4e-05
+      ],
+      "pd_direction": "higher",
+      "description": "Average absolute period-to-period difference in seconds across consecutive glottal cycles."
+    },
+    "jitter_rap": {
+      "display_name": "Jitter (RAP)",
+      "short_name": "Jitter RAP",
+      "unit": "ratio",
+      "healthy_range": [
+        0.0001,
+        0.0025
+      ],
+      "pd_direction": "higher",
+      "description": "3-point Relative Average Perturbation measuring short-term pitch period irregularity."
+    },
+    "jitter_ppq5": {
+      "display_name": "Jitter (PPQ5)",
+      "short_name": "Jitter PPQ5",
+      "unit": "ratio",
+      "healthy_range": [
+        0.0001,
+        0.0028
+      ],
+      "pd_direction": "higher",
+      "description": "5-point Period Perturbation Quotient capturing smoothed frequency instability across five consecutive cycles."
+    },
+    "shimmer_local": {
+      "display_name": "Shimmer (Local)",
+      "short_name": "Shimmer Local",
+      "unit": "ratio",
+      "healthy_range": [
+        0.005,
+        0.035
+      ],
+      "pd_direction": "higher",
+      "description": "Cycle-to-cycle peak-to-peak amplitude perturbation; increases with vocal fold rigidity and incomplete glottal closure."
+    },
+    "shimmer_db": {
+      "display_name": "Shimmer (dB)",
+      "short_name": "Shimmer dB",
+      "unit": "dB",
+      "healthy_range": [
+        0.04,
+        0.35
+      ],
+      "pd_direction": "higher",
+      "description": "Logarithmic cycle-to-cycle amplitude variability in decibels."
+    },
+    "shimmer_apq3": {
+      "display_name": "Shimmer (APQ3)",
+      "short_name": "Shimmer APQ3",
+      "unit": "ratio",
+      "healthy_range": [
+        0.002,
+        0.018
+      ],
+      "pd_direction": "higher",
+      "description": "3-point Amplitude Perturbation Quotient reflecting short-window vocal loudness instability."
+    },
+    "shimmer_apq5": {
+      "display_name": "Shimmer (APQ5)",
+      "short_name": "Shimmer APQ5",
+      "unit": "ratio",
+      "healthy_range": [
+        0.003,
+        0.022
+      ],
+      "pd_direction": "higher",
+      "description": "5-point Amplitude Perturbation Quotient measuring medium-window glottal amplitude irregularity."
+    },
+    "shimmer_apq11": {
+      "display_name": "Shimmer (APQ11)",
+      "short_name": "Shimmer APQ11",
+      "unit": "ratio",
+      "healthy_range": [
+        0.004,
+        0.03
+      ],
+      "pd_direction": "higher",
+      "description": "11-point Amplitude Perturbation Quotient sensitive to vocal tremor and sustained phonation decay."
+    },
+    "nhr": {
+      "display_name": "Noise-to-Harmonics Ratio (NHR)",
+      "short_name": "NHR",
+      "unit": "ratio",
+      "healthy_range": [
+        0.0005,
+        0.015
+      ],
+      "pd_direction": "higher",
+      "description": "Ratio of inharmonic turbulent airflow noise to harmonic vocal energy; rises with breathiness and dysphonia."
+    },
+    "hnr": {
+      "display_name": "Harmonics-to-Noise Ratio (HNR)",
+      "short_name": "HNR",
+      "unit": "dB",
+      "healthy_range": [
+        20.0,
+        35.0
+      ],
+      "pd_direction": "lower",
+      "description": "Acoustic periodicity vs noise in dB; reduced HNR reflects hoarseness and reduced glottal closure efficiency."
+    }
+  },
+  "cohort_reference": {
+    "hc_medians": {
+      "fo_hz": 197.976,
+      "jitter_local": 0.001315,
+      "jitter_abs": 7e-06,
+      "jitter_rap": 0.000225,
+      "jitter_ppq5": 0.00055,
+      "shimmer_local": 0.03363,
+      "shimmer_db": 0.303,
+      "shimmer_apq3": 0.017975,
+      "shimmer_apq5": 0.02076,
+      "shimmer_apq11": 0.026545,
+      "nhr": 0.008262,
+      "hnr": 22.618
+    },
+    "pd_medians": {
+      "fo_hz": 154.768742,
+      "jitter_local": 0.00218,
+      "jitter_abs": 1.5e-05,
+      "jitter_rap": 0.00053,
+      "jitter_ppq5": 0.00104,
+      "shimmer_local": 0.05279,
+      "shimmer_db": 0.487,
+      "shimmer_apq3": 0.02623,
+      "shimmer_apq5": 0.03109,
+      "shimmer_apq11": 0.04515,
+      "nhr": 0.01849,
+      "hnr": 19.176
+    },
+    "overall_iqr": {
+      "fo_hz": {
+        "q25": 127.892665,
+        "median": 161.233293,
+        "q75": 197.557561
+      },
+      "jitter_local": {
+        "q25": 0.00111,
+        "median": 0.00196,
+        "q75": 0.0037
+      },
+      "jitter_abs": {
+        "q25": 6e-06,
+        "median": 1.2e-05,
+        "q75": 2.9e-05
+      },
+      "jitter_rap": {
+        "q25": 0.00018,
+        "median": 0.00044,
+        "q75": 0.001395
+      },
+      "jitter_ppq5": {
+        "q25": 0.00045,
+        "median": 0.00086,
+        "q75": 0.00194
+      },
+      "shimmer_local": {
+        "q25": 0.029435,
+        "median": 0.04834,
+        "q75": 0.077185
+      },
+      "shimmer_db": {
+        "q25": 0.2615,
+        "median": 0.431,
+        "q75": 0.712
+      },
+      "shimmer_apq3": {
+        "q25": 0.014535,
+        "median": 0.02457,
+        "q75": 0.03997
+      },
+      "shimmer_apq5": {
+        "q25": 0.01781,
+        "median": 0.02886,
+        "q75": 0.04731
+      },
+      "shimmer_apq11": {
+        "q25": 0.02476,
+        "median": 0.04113,
+        "q75": 0.06357
+      },
+      "nhr": {
+        "q25": 0.00679,
+        "median": 0.015435,
+        "q75": 0.035533
+      },
+      "hnr": {
+        "q25": 16.605,
+        "median": 20.079,
+        "q75": 23.322
+      }
+    }
+  }
+}
