@@ -67,6 +67,34 @@ def test_audio_preprocess_rejects_silence() -> None:
         preprocess_audio((silence, TARGET_SR))
 
 
+def test_audio_preprocess_decodes_mp3_and_m4a_bytes() -> None:
+    """In-memory ID3-tagged MP3 and M4A/AAC streams decode cleanly via PyAV fallback."""
+    import io
+    import av
+
+    sr_in = 44100
+    t = np.linspace(0, 1.5, int(1.5 * sr_in), endpoint=False)
+    samples = (0.4 * np.sin(2 * np.pi * 160.0 * t)).astype(np.float32)[None, :]
+
+    for fmt, codec in [("mp3", "mp3"), ("mp4", "aac")]:
+        buf = io.BytesIO()
+        with av.open(buf, mode="w", format=fmt) as container:
+            stream = container.add_stream(codec, rate=sr_in)
+            frame = av.AudioFrame.from_ndarray(samples, format="flt", layout="mono")
+            frame.sample_rate = sr_in
+            for pkt in stream.encode(frame):
+                container.mux(pkt)
+            for pkt in stream.encode(None):
+                container.mux(pkt)
+        raw_bytes = buf.getvalue()
+        if fmt == "mp3":
+            raw_bytes = b"ID3\x03\x00\x00\x00\x00\x00\x00" + raw_bytes
+
+        prep = preprocess_audio(raw_bytes)
+        assert prep.sr == TARGET_SR
+        assert prep.trimmed_duration_s >= 1.2
+
+
 def test_feature_extractor_and_librosa_visuals() -> None:
     """Demo audio extracts all 12 finite Praat features and Librosa time-frequency matrices."""
     demo_files = generate_sample_demo_audio(DEFAULT_DEMO_DIR)

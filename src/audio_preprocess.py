@@ -66,8 +66,32 @@ def _load_audio_mono_16k(audio_input: AudioInput, target_sr: int = TARGET_SR) ->
     return _load_from_stream_or_path(path, target_sr)
 
 
+def _decode_with_pyav(source: Union[Path, io.BytesIO], target_sr: int) -> Tuple[np.ndarray, int]:
+    """Decode arbitrary audio containers (MP3 w/ ID3, M4A/AAC, WebM/Opus, etc.) via PyAV."""
+    import av
+
+    if isinstance(source, io.BytesIO):
+        source.seek(0)
+
+    chunks: List[np.ndarray] = []
+    with av.open(str(source) if isinstance(source, Path) else source) as container:
+        audio_streams = [s for s in container.streams if s.type == "audio"]
+        if not audio_streams:
+            raise ValueError("No audio stream found in uploaded file.")
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=target_sr)
+        for frame in container.decode(audio_streams[0]):
+            for resampled in resampler.resample(frame):
+                chunks.append(resampled.to_ndarray().reshape(-1))
+        for resampled in resampler.resample(None):
+            chunks.append(resampled.to_ndarray().reshape(-1))
+
+    if not chunks:
+        raise ValueError("Decoded audio stream is empty.")
+    return np.concatenate(chunks).astype(np.float32), target_sr
+
+
 def _load_from_stream_or_path(source: Union[Path, io.BytesIO], target_sr: int) -> Tuple[np.ndarray, int]:
-    """Read audio via soundfile with librosa fallback, returning mono signal at target_sr."""
+    """Read audio via soundfile with PyAV and librosa fallbacks, returning mono at target_sr."""
     try:
         y, orig_sr = sf.read(source, dtype="float32", always_2d=False)
         if y.ndim > 1:
@@ -75,6 +99,11 @@ def _load_from_stream_or_path(source: Union[Path, io.BytesIO], target_sr: int) -
         if orig_sr != target_sr:
             y = librosa.resample(y, orig_sr=int(orig_sr), target_sr=target_sr)
         return np.asarray(y, dtype=np.float32), target_sr
+    except Exception:
+        pass
+
+    try:
+        return _decode_with_pyav(source, target_sr)
     except Exception:
         if isinstance(source, io.BytesIO):
             source.seek(0)

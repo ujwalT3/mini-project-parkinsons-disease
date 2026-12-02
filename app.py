@@ -479,20 +479,23 @@ def main() -> None:
 
         audio_bytes: Optional[bytes] = None
         audio_source_label: str = ""
+        audio_mime: str = "audio/wav"
 
         if input_mode == "🎙️ Live Microphone Recording":
             mic_audio = st.audio_input("Record sustained /a/ vowel (3–5 seconds)")
             if mic_audio is not None:
                 audio_bytes = mic_audio.getvalue()
                 audio_source_label = "Live Microphone"
+                audio_mime = getattr(mic_audio, "type", None) or "audio/wav"
         elif input_mode == "📁 Upload Audio File":
             uploaded = st.file_uploader(
-                "Upload voice recording (.wav, .flac, .ogg, .mp3)",
-                type=["wav", "flac", "ogg", "mp3"],
+                "Upload voice recording (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
+                type=["wav", "mp3", "m4a", "aac", "flac", "ogg", "webm"],
             )
             if uploaded is not None:
                 audio_bytes = uploaded.getvalue()
                 audio_source_label = f"Upload: {uploaded.name}"
+                audio_mime = uploaded.type or "audio/mpeg"
         else:
             demo_files = sorted(DEFAULT_DEMO_DIR.glob("*.wav"))
             if demo_files:
@@ -507,7 +510,7 @@ def main() -> None:
         col_play, col_btn = st.columns([3, 1])
         with col_play:
             if audio_bytes is not None:
-                st.audio(audio_bytes, format="audio/wav")
+                st.audio(audio_bytes, format=audio_mime)
         with col_btn:
             analyze_clicked = st.button(
                 "🔬 Run Voice Screening",
