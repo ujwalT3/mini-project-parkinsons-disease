@@ -44,13 +44,13 @@ class ExplanationResult:
 
 
 def classify_risk_tier(
-    probability: float, low_max: float = 0.35, moderate_max: float = 0.65
+    probability: float, low_max: float = 0.40, moderate_max: float = 0.70
 ) -> str:
     """Map risk probability in [0, 1] to clinical screening tier."""
     if probability < low_max:
         return "Low Risk"
     if probability < moderate_max:
-        return "Moderate Risk — Follow-Up Recommended"
+        return "Moderate Risk — Follow-Up / Quiet Retake Recommended"
     return "Elevated Risk — Neurological Evaluation Advised"
 
 
@@ -127,26 +127,30 @@ class VoiceScreeningExplainer:
             self.feature_config = json.load(f)
 
         self.feature_order: List[str] = self.feature_config.get("feature_order", FEATURE_NAMES)
+        self.model_features: List[str] = self.feature_config.get(
+            "model_features", self.feature_order
+        )
         self.thresholds = self.feature_config.get(
-            "risk_thresholds", {"low_max": 0.35, "moderate_max": 0.65}
+            "risk_thresholds", {"low_max": 0.40, "moderate_max": 0.70}
         )
         self.explainer = shap.TreeExplainer(self.model)
 
     def predict_and_explain(self, features: Dict[str, float]) -> ExplanationResult:
         """Run scaled inference and SHAP TreeExplainer attribution for one recording."""
-        row_values = [float(features[k]) for k in self.feature_order]
-        X_raw = pd.DataFrame([row_values], columns=self.feature_order)
-        X_scaled = pd.DataFrame(self.scaler.transform(X_raw), columns=self.feature_order)
+        row_values = [float(features[k]) for k in self.model_features]
+        X_raw = pd.DataFrame([row_values], columns=self.model_features)
+        X_scaled = pd.DataFrame(self.scaler.transform(X_raw), columns=self.model_features)
 
         prob = float(self.model.predict_proba(X_scaled)[:, 1][0])
         tier = classify_risk_tier(
             prob,
-            low_max=float(self.thresholds.get("low_max", 0.35)),
-            moderate_max=float(self.thresholds.get("moderate_max", 0.65)),
+            low_max=float(self.thresholds.get("low_max", 0.40)),
+            moderate_max=float(self.thresholds.get("moderate_max", 0.70)),
         )
 
         sv, base_val, space = _extract_positive_class_shap(self.explainer, X_scaled)
-        shap_dict = {feat: float(val) for feat, val in zip(self.feature_order, sv)}
+        model_shap = {feat: float(val) for feat, val in zip(self.model_features, sv)}
+        shap_dict = {feat: model_shap.get(feat, 0.0) for feat in self.feature_order}
 
         # Build plain-English clinical drivers sorted by |SHAP| descending
         drivers: List[Dict[str, Any]] = []
@@ -157,9 +161,16 @@ class VoiceScreeningExplainer:
             val = float(features[feat])
             low, high = meta["healthy_range"]
             status = _biomarker_status(feat, val, meta)
-            direction = "risk_increasing" if shap_val >= 0 else "protective"
 
-            if shap_val >= 0:
+            if feat not in self.model_features:
+                direction = "neutral"
+                detail = (
+                    f"{meta['display_name']} is {_format_feature_value(feat, val)} "
+                    f"(reference [{low}, {high}] {meta['unit']}) — reported for pitch context "
+                    "and excluded from risk scoring to avoid male-vs-female F0 bias."
+                )
+            elif shap_val > 0:
+                direction = "risk_increasing"
                 if status in {"Elevated", "Borderline High"}:
                     detail = (
                         f"{meta['display_name']} is {_format_feature_value(feat, val)} "
@@ -178,6 +189,7 @@ class VoiceScreeningExplainer:
                         f"interacts with other acoustic cues to nudge risk upward (+{shap_val:.3f} SHAP)."
                     )
             else:
+                direction = "protective"
                 detail = (
                     f"{meta['display_name']} is {_format_feature_value(feat, val)} "
                     f"(within healthy reference [{low}, {high}] {meta['unit']}), acting as a "

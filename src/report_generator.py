@@ -191,10 +191,10 @@ def generate_clinical_pdf(
 
     # Risk Summary Box
     prob_pct = explanation.probability * 100.0
-    if explanation.probability < 0.35:
+    if explanation.probability < 0.40:
         banner_rgb = (220, 252, 231)
         accent_rgb = (21, 128, 61)
-    elif explanation.probability < 0.65:
+    elif explanation.probability < 0.70:
         banner_rgb = (254, 243, 199)
         accent_rgb = (180, 83, 9)
     else:

@@ -155,7 +155,7 @@ def load_master_dataset() -> pd.DataFrame:
 
 def _build_risk_gauge(prob: float, risk_tier: str) -> go.Figure:
     pct = prob * 100.0
-    bar_color = "#10b981" if prob < 0.35 else ("#f59e0b" if prob < 0.65 else "#ef4444")
+    bar_color = "#10b981" if prob < 0.40 else ("#f59e0b" if prob < 0.70 else "#ef4444")
     fig = go.Figure(
         go.Indicator(
             mode="gauge+number",
@@ -166,9 +166,9 @@ def _build_risk_gauge(prob: float, risk_tier: str) -> go.Figure:
                 "axis": {"range": [0, 100], "tickwidth": 1},
                 "bar": {"color": bar_color, "thickness": 0.32},
                 "steps": [
-                    {"range": [0, 35], "color": "rgba(16, 185, 129, 0.18)"},
-                    {"range": [35, 65], "color": "rgba(245, 158, 11, 0.20)"},
-                    {"range": [65, 100], "color": "rgba(239, 68, 68, 0.20)"},
+                    {"range": [0, 40], "color": "rgba(16, 185, 129, 0.18)"},
+                    {"range": [40, 70], "color": "rgba(245, 158, 11, 0.20)"},
+                    {"range": [70, 100], "color": "rgba(239, 68, 68, 0.20)"},
                 ],
                 "threshold": {"line": {"color": "#0f172a", "width": 3}, "thickness": 0.75, "value": 50},
             },
@@ -562,8 +562,8 @@ def main() -> None:
             with col_summary:
                 card_cls = (
                     "risk-card-low"
-                    if exp.probability < 0.35
-                    else ("risk-card-mod" if exp.probability < 0.65 else "risk-card-high")
+                    if exp.probability < 0.40
+                    else ("risk-card-mod" if exp.probability < 0.70 else "risk-card-high")
                 )
                 st.markdown(
                     f"""
@@ -683,7 +683,7 @@ def main() -> None:
                 )
 
             st.subheader("Plain-English Clinical Acoustic Drivers")
-            pos_drivers = [d for d in exp.drivers if d["shap_impact"] >= 0]
+            pos_drivers = [d for d in exp.drivers if d["shap_impact"] > 0]
             neg_drivers = [d for d in exp.drivers if d["shap_impact"] < 0]
 
             dc1, dc2 = st.columns(2)
@@ -882,7 +882,12 @@ def main() -> None:
             with fcol2:
                 tier_filter = st.selectbox(
                     "Filter by Risk Tier",
-                    ["All", "Low Risk", "Moderate Risk — Follow-Up Recommended", "Elevated Risk — Neurological Evaluation Advised"],
+                    [
+                        "All",
+                        "Low Risk",
+                        "Moderate Risk — Follow-Up / Quiet Retake Recommended",
+                        "Elevated Risk — Neurological Evaluation Advised",
+                    ],
                 )
 
             filtered = [

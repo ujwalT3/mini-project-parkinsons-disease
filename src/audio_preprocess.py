@@ -14,13 +14,16 @@ from typing import List, Tuple, Union
 import librosa
 import numpy as np
 import soundfile as sf
-from scipy.signal import medfilt
+from scipy.signal import butter, istft, medfilt, sosfiltfilt, stft
 
 TARGET_SR: int = 16000
 TRIM_TOP_DB: float = 20.0
 MEDIAN_KERNEL_SIZE: int = 3
+BANDPASS_LOW_HZ: float = 75.0
+BANDPASS_HIGH_HZ: float = 4500.0
 MIN_VALID_DURATION_S: float = 0.5
 RECOMMENDED_DURATION_S: float = 1.5
+RECOMMENDED_SNR_DB: float = 22.0
 
 AudioInput = Union[str, Path, bytes, io.BytesIO, Tuple[np.ndarray, int]]
 
@@ -123,6 +126,40 @@ def _estimate_snr_db(y: np.ndarray, frame_length: int = 512, hop_length: int = 2
     return float(20.0 * np.log10(max(signal_level, 1e-7) / noise_floor))
 
 
+def _apply_vocal_bandpass(
+    y: np.ndarray,
+    sr: int,
+    low_hz: float = BANDPASS_LOW_HZ,
+    high_hz: float = BANDPASS_HIGH_HZ,
+) -> np.ndarray:
+    """Apply zero-phase 4th-order Butterworth vocal bandpass to remove <75 Hz rumble and >4.5 kHz hiss."""
+    nyquist = 0.5 * sr
+    hi = min(high_hz, nyquist - 100.0)
+    if len(y) < 64 or low_hz >= hi:
+        return y
+    sos = butter(4, [low_hz, hi], btype="bandpass", fs=sr, output="sos")
+    return sosfiltfilt(sos, y).astype(np.float32)
+
+
+def _attenuate_stationary_noise(y: np.ndarray, sr: int) -> np.ndarray:
+    """Gentle spectral attenuation of stationary room/mic noise floor estimated from quietest 10% frames."""
+    if len(y) < 1024:
+        return y
+    _, _, Z = stft(y, fs=sr, nperseg=512, noverlap=384)
+    mag = np.abs(Z)
+    frame_energy = np.sum(mag ** 2, axis=0)
+    if frame_energy.size < 5:
+        return y
+    thresh = np.percentile(frame_energy, 10)
+    noise_frames = mag[:, frame_energy <= thresh]
+    if noise_frames.shape[1] < 1:
+        return y
+    noise_profile = np.median(noise_frames, axis=1, keepdims=True)
+    gain = np.maximum(1.0 - 1.4 * (noise_profile / (mag + 1e-9)), 0.12)
+    _, y_clean = istft(Z * gain, fs=sr, nperseg=512, noverlap=384)
+    return y_clean[: len(y)].astype(np.float32)
+
+
 def preprocess_audio(
     audio_input: AudioInput,
     target_sr: int = TARGET_SR,
@@ -133,10 +170,11 @@ def preprocess_audio(
 
     Steps:
         1. Load & convert to mono, resample to 16 kHz.
-        2. Measure clipping ratio & remove DC offset.
-        3. Trim leading/trailing silence at ``top_db=20`` dB.
-        4. Apply 1D median filter (kernel=3) to suppress microphone click impulses.
-        5. Peak-normalize and compute recording quality diagnostics.
+        2. Measure clipping ratio, SNR estimate, & remove DC offset.
+        3. Apply 75-4500 Hz zero-phase vocal bandpass + stationary noise attenuation.
+        4. Trim leading/trailing silence at ``top_db=20`` dB and crop unstable attack/decay edges.
+        5. Apply 1D median filter (kernel=3) to suppress microphone click impulses.
+        6. Peak-normalize and compute recording quality diagnostics.
     """
     y_raw, sr = _load_audio_mono_16k(audio_input, target_sr=target_sr)
     if y_raw.size == 0:
@@ -144,16 +182,31 @@ def preprocess_audio(
 
     raw_duration_s = float(len(y_raw) / sr)
     clipping_ratio = float(np.mean(np.abs(y_raw) >= 0.99))
+    snr_db = _estimate_snr_db(y_raw)
 
     # Remove DC offset
-    y_work = y_raw - float(np.mean(y_raw))
+    y_work = (y_raw - float(np.mean(y_raw))).astype(np.float32)
     peak = float(np.max(np.abs(y_work)))
     if peak < 1e-6:
         raise ValueError("Audio signal contains only silence (near-zero amplitude).")
 
+    # Suppress sub-vocal room rumble (<75 Hz), high hiss (>4.5 kHz), and stationary noise floor
+    y_work = _apply_vocal_bandpass(y_work, sr=sr)
+    y_work = _attenuate_stationary_noise(y_work, sr=sr)
+
     # Pre-normalize before dB-referenced silence trimming
-    y_norm = y_work / peak
+    work_peak = float(np.max(np.abs(y_work)))
+    if work_peak < 1e-6:
+        raise ValueError("Audio signal contains only silence (near-zero amplitude).")
+    y_norm = y_work / work_peak
     y_trimmed, _ = librosa.effects.trim(y_norm, top_db=top_db)
+
+    # When recording is > 2.2s, trim initial pitch-glide attack (15%) & final breath fade-out (10%)
+    if len(y_trimmed) > int(2.2 * sr):
+        pad_start = int(0.15 * len(y_trimmed))
+        pad_end = int(0.10 * len(y_trimmed))
+        if (len(y_trimmed) - pad_start - pad_end) >= int(1.5 * sr):
+            y_trimmed = y_trimmed[pad_start:-pad_end]
 
     trimmed_duration_s = float(len(y_trimmed) / sr)
     if trimmed_duration_s < MIN_VALID_DURATION_S:
@@ -174,7 +227,6 @@ def preprocess_audio(
 
     rms = float(np.sqrt(np.mean(np.square(y_clean))))
     rms_db = float(20.0 * np.log10(max(rms, 1e-8)))
-    snr_db = _estimate_snr_db(y_raw)
 
     warnings: List[str] = []
     if trimmed_duration_s < RECOMMENDED_DURATION_S:
@@ -185,9 +237,10 @@ def preprocess_audio(
         warnings.append(
             f"Microphone clipping detected ({clipping_ratio * 100:.1f}% saturated samples). Move slightly farther from mic."
         )
-    if snr_db < 10.0:
+    if snr_db < RECOMMENDED_SNR_DB:
         warnings.append(
-            f"High background noise / low SNR ({snr_db:.1f} dB). Record in a quieter environment if possible."
+            f"Background noise or lossy compression detected (Est. SNR {snr_db:.1f} dB < {RECOMMENDED_SNR_DB:.0f} dB). "
+            "Room noise and MP3 compression can inflate Shimmer and lower HNR; prefer a quiet room or uncompressed WAV/live mic."
         )
 
     return PreprocessedAudio(

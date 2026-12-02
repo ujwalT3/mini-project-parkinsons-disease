@@ -13,9 +13,22 @@
     "nhr",
     "hnr"
   ],
+  "model_features": [
+    "jitter_local",
+    "jitter_abs",
+    "jitter_rap",
+    "jitter_ppq5",
+    "shimmer_local",
+    "shimmer_db",
+    "shimmer_apq3",
+    "shimmer_apq5",
+    "shimmer_apq11",
+    "nhr",
+    "hnr"
+  ],
   "risk_thresholds": {
-    "low_max": 0.35,
-    "moderate_max": 0.65
+    "low_max": 0.4,
+    "moderate_max": 0.7
   },
   "features": {
     "fo_hz": {
