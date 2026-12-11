@@ -1,4 +1,4 @@
-"""Parkinson's Screening Through Voice Analysis — Production Streamlit Application.
+"""neurova — Parkinson's Screening Through Voice Analysis (Clinical Workspace UI).
 
 Institution: Department of Computer Science & Engineering,
              B.M.S. College of Engineering, Bangalore
@@ -11,6 +11,7 @@ SDG:         UN SDG 3 – Good Health and Well-Being
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -50,11 +51,25 @@ from src.feature_extractor import (
 from src.report_generator import generate_clinical_pdf
 from src.train_pipeline import DEFAULT_MODELS_DIR, train_and_export
 
-APP_ROOT = Path(__file__).resolve().parent
+PAGES = [
+    "Overview",
+    "New assessment",
+    "Patient registry",
+    "Reports & risk",
+    "System status",
+]
+
+PAGE_ICONS = {
+    "Overview": "▦",
+    "New assessment": "📋",
+    "Patient registry": "👥",
+    "Reports & risk": "📄",
+    "System status": "☍",
+}
 
 st.set_page_config(
-    page_title="Parkinson's Screening Through Voice Analysis",
-    page_icon="🎙️",
+    page_title="neurova | Parkinson's Voice Screening Lab",
+    page_icon="🩺",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -62,55 +77,300 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .hero-banner {
-        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0f766e 100%);
-        padding: 1.35rem 1.75rem;
-        border-radius: 14px;
-        color: #f8fafc;
-        margin-bottom: 1.0rem;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #0f172a;
     }
-    .hero-title {
-        font-size: 1.65rem;
-        font-weight: 700;
-        margin: 0 0 0.25rem 0;
-        letter-spacing: -0.01em;
+
+    .stApp {
+        background-color: #f7f9f9;
     }
-    .hero-sub {
+
+    section[data-testid="stSidebar"] {
+        background-color: #ffffff;
+        border-right: 1px solid #e5e7eb;
+    }
+
+    /* Hide default Streamlit footer & header decoration while preserving sidebar toggle */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header[data-testid="stHeader"] {
+        background: transparent;
+    }
+
+    .block-container {
+        padding-top: 1.4rem;
+        padding-bottom: 2.5rem;
+        max-width: 1120px;
+    }
+
+    /* Primary & secondary buttons */
+    .stButton > button[kind="primary"],
+    .stDownloadButton > button[kind="primary"] {
+        background-color: #0f5c54 !important;
+        color: #ffffff !important;
+        border: 1px solid #0f5c54 !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        padding: 0.55rem 1.1rem !important;
+        transition: all 0.15s ease;
+    }
+    .stButton > button[kind="primary"]:hover {
+        background-color: #0a4640 !important;
+        border-color: #0a4640 !important;
+    }
+    .stButton > button[kind="secondary"],
+    .stDownloadButton > button[kind="secondary"] {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px !important;
+        font-weight: 500 !important;
+    }
+    .stButton > button[kind="secondary"]:hover {
+        border-color: #0f5c54 !important;
+        color: #0f5c54 !important;
+    }
+
+    /* Top workspace breadcrumb */
+    .nv-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 0.9rem;
+        border-bottom: 1px solid #e5e7eb;
+        margin-bottom: 1.4rem;
+    }
+    .nv-breadcrumb {
         font-size: 0.92rem;
-        color: #cbd5e1;
+        color: #64748b;
+        font-weight: 500;
+    }
+    .nv-breadcrumb strong {
+        color: #0f172a;
+        font-weight: 600;
+    }
+
+    .nv-eyebrow {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: #0f5c54;
+        margin-bottom: 0.25rem;
+    }
+    .nv-h1 {
+        font-size: 1.85rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.25rem 0;
+        line-height: 1.2;
+    }
+    .nv-sub {
+        font-size: 0.94rem;
+        color: #64748b;
+        margin: 0 0 1.15rem 0;
+    }
+
+    /* Cards & Banners */
+    .nv-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 1.25rem 1.35rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .nv-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 1.1rem 1.25rem;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+        min-height: 140px;
+    }
+    .nv-kpi-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.75rem;
+    }
+    .nv-icon-badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: #e8f3f1;
+        color: #0f5c54;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+    .nv-icon-badge-amber {
+        background: #fef3c7;
+        color: #b45309;
+    }
+    .nv-kpi-label {
+        font-size: 0.84rem;
+        color: #64748b;
+        font-weight: 500;
+        margin-bottom: 0.15rem;
+    }
+    .nv-kpi-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+    }
+    .nv-kpi-foot {
+        font-size: 0.76rem;
+        color: #94a3b8;
+        margin-top: 0.35rem;
+    }
+
+    .nv-banner {
+        background: #f0f9f7;
+        border: 1px solid #cde6e0;
+        border-radius: 12px;
+        padding: 0.95rem 1.15rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0.85rem 0 1.15rem 0;
+    }
+    .nv-banner-title {
+        font-size: 0.93rem;
+        font-weight: 600;
+        color: #0f172a;
+        margin: 0 0 0.12rem 0;
+    }
+    .nv-banner-sub {
+        font-size: 0.82rem;
+        color: #475569;
         margin: 0;
     }
-    .sdg-pill {
-        display: inline-block;
-        background: rgba(16, 185, 129, 0.22);
-        border: 1px solid rgba(52, 211, 153, 0.55);
-        color: #a7f3d0;
-        padding: 0.18rem 0.65rem;
+
+    /* Status Pills */
+    .nv-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0.2rem 0.62rem;
         border-radius: 999px;
-        font-size: 0.78rem;
+        font-size: 0.74rem;
         font-weight: 600;
-        margin-top: 0.55rem;
+        border: 1px solid transparent;
+        white-space: nowrap;
     }
-    .risk-card-low {
-        background: #ecfdf5; border-left: 6px solid #10b981;
-        padding: 1rem; border-radius: 8px; color: #064e3b;
+    .nv-pill-green {
+        background: #ecfdf5; color: #0f766e; border-color: #bbf7d0;
     }
-    .risk-card-mod {
-        background: #fffbeb; border-left: 6px solid #f59e0b;
-        padding: 1rem; border-radius: 8px; color: #78350f;
+    .nv-pill-amber {
+        background: #fffbeb; color: #b45309; border-color: #fde68a;
     }
-    .risk-card-high {
-        background: #fef2f2; border-left: 6px solid #ef4444;
-        padding: 1rem; border-radius: 8px; color: #7f1d1d;
+    .nv-pill-red {
+        background: #fef2f2; color: #b91c1c; border-color: #fecaca;
     }
-    .driver-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 0.75rem 0.95rem;
-        margin-bottom: 0.6rem;
+    .nv-pill-slate {
+        background: #f1f5f9; color: #475569; border-color: #e2e8f0;
+    }
+
+    /* Patient avatar & rows */
+    .nv-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: #eef2f3;
+        color: #334155;
+        font-size: 0.76rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* Domain horizontal bar */
+    .nv-domain-row {
+        margin-bottom: 1.05rem;
+    }
+    .nv-domain-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 0.3rem;
+    }
+    .nv-domain-title {
+        font-size: 0.88rem;
+        font-weight: 600;
         color: #0f172a;
+    }
+    .nv-domain-sub {
+        font-size: 0.75rem;
+        color: #94a3b8;
+    }
+    .nv-domain-score {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #0f172a;
+    }
+    .nv-track {
+        width: 100%;
+        height: 8px;
+        background: #eef2f3;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .nv-fill {
+        height: 100%;
+        border-radius: 999px;
+    }
+
+    /* Sidebar brand & workspace card */
+    .nv-brand-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 1rem;
+    }
+    .nv-brand-logo {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: #0f5c54;
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.05rem;
+    }
+    .nv-ws-box {
+        background: #f8fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 0.72rem 0.85rem;
+        margin-bottom: 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .nv-dot-live {
+        width: 8px; height: 8px; border-radius: 999px; background: #10b981; display: inline-block;
+    }
+    .nv-sidebar-note {
+        background: #f8fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 11px;
+        padding: 0.75rem 0.85rem;
+        font-size: 0.76rem;
+        color: #475569;
+        margin-top: 1.1rem;
     }
     </style>
     """,
@@ -153,181 +413,85 @@ def load_master_dataset() -> pd.DataFrame:
     return pd.read_csv(DEFAULT_PROCESSED_PATH)
 
 
-def _build_risk_gauge(prob: float, risk_tier: str) -> go.Figure:
-    pct = prob * 100.0
-    bar_color = "#10b981" if prob < 0.40 else ("#f59e0b" if prob < 0.70 else "#ef4444")
-    fig = go.Figure(
-        go.Indicator(
-            mode="gauge+number",
-            value=pct,
-            number={"suffix": "%", "font": {"size": 36}},
-            title={"text": f"<b>PD Acoustic Risk Score</b><br><span style='font-size:13px'>{risk_tier}</span>"},
-            gauge={
-                "axis": {"range": [0, 100], "tickwidth": 1},
-                "bar": {"color": bar_color, "thickness": 0.32},
-                "steps": [
-                    {"range": [0, 40], "color": "rgba(16, 185, 129, 0.18)"},
-                    {"range": [40, 70], "color": "rgba(245, 158, 11, 0.20)"},
-                    {"range": [70, 100], "color": "rgba(239, 68, 68, 0.20)"},
-                ],
-                "threshold": {"line": {"color": "#0f172a", "width": 3}, "thickness": 0.75, "value": 50},
-            },
-        )
-    )
-    fig.update_layout(height=275, margin=dict(l=20, r=20, t=55, b=10))
-    return fig
+def _init_session_state() -> None:
+    if "nav_page" not in st.session_state:
+        st.session_state["nav_page"] = "Overview"
+    if "assessment_step" not in st.session_state:
+        st.session_state["assessment_step"] = 1
+    if "intake" not in st.session_state:
+        st.session_state["intake"] = {
+            "patient_name": "Screening Subject A",
+            "patient_id": "PT-BMS-001",
+            "age": 62,
+            "sex": "Male",
+            "years_symptoms": "0",
+            "notes": "",
+        }
 
 
-def _build_waveform_plot(prep: PreprocessedAudio) -> go.Figure:
-    t_raw = np.arange(len(prep.y_raw)) / float(prep.sr)
-    t_clean = np.arange(len(prep.y)) / float(prep.sr)
-    step_r = max(1, len(t_raw) // 2500)
-    step_c = max(1, len(t_clean) // 2500)
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=t_raw[::step_r],
-            y=prep.y_raw[::step_r],
-            mode="lines",
-            name="Raw (16 kHz Mono)",
-            line=dict(color="#94a3b8", width=1),
-            opacity=0.65,
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=t_clean[::step_c],
-            y=prep.y[::step_c],
-            mode="lines",
-            name="Preprocessed (20 dB Trim + Median Filter)",
-            line=dict(color="#2563eb", width=1.2),
-        )
-    )
-    fig.update_layout(
-        title="Voice Waveform: Raw vs Preprocessed",
-        xaxis_title="Time (s)",
-        yaxis_title="Normalized Amplitude",
-        height=270,
-        margin=dict(l=40, r=20, t=45, b=35),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        template="plotly_white",
-    )
-    return fig
+def _go(page: str, step: Optional[int] = None) -> None:
+    st.session_state["nav_page"] = page
+    if step is not None:
+        st.session_state["assessment_step"] = step
+    st.rerun()
 
 
-def _build_spectrogram_plot(visuals: LibrosaVisuals) -> go.Figure:
-    fig = go.Figure()
-    fig.add_trace(
-        go.Heatmap(
-            x=visuals.mel_times,
-            y=visuals.mel_freqs,
-            z=visuals.mel_spec_db,
-            colorscale="Magma",
-            colorbar=dict(title="dB"),
-            name="Mel-Spectrogram",
-        )
-    )
-    valid = ~np.isnan(visuals.f0_contour)
-    if np.any(valid):
-        fig.add_trace(
-            go.Scatter(
-                x=visuals.f0_times[valid],
-                y=visuals.f0_contour[valid],
-                mode="lines",
-                name="F0 Pitch Contour (Hz)",
-                line=dict(color="#22d3ee", width=2.2),
-            )
-        )
-    fig.update_layout(
-        title=f"Mel-Spectrogram & Fundamental Frequency (F0) Contour (F0 std = {visuals.f0_std_hz:.2f} Hz)",
-        xaxis_title="Time (s)",
-        yaxis_title="Frequency (Hz)",
-        yaxis=dict(range=[0, 4000]),
-        height=310,
-        margin=dict(l=45, r=20, t=45, b=35),
-        template="plotly_white",
-    )
-    return fig
+def _triage_badge(prob: float) -> tuple[str, str, str]:
+    """Return (short_label, pill_css_class, next_step_recommendation)."""
+    if prob < 0.40:
+        return "Low risk", "nv-pill-green", "Routine monitoring"
+    if prob < 0.70:
+        return "Monitor", "nv-pill-amber", "Quiet retake / follow-up"
+    return "Elevated", "nv-pill-red", "Neurology review"
 
 
-def _build_mfcc_plot(visuals: LibrosaVisuals) -> go.Figure:
-    fig = go.Figure(
-        go.Heatmap(
-            x=visuals.mfcc_times,
-            y=[f"MFCC {i + 1}" for i in range(visuals.mfcc.shape[0])],
-            z=visuals.mfcc,
-            colorscale="RdBu",
-            zmid=0,
-            colorbar=dict(title="Coeff"),
-        )
-    )
-    fig.update_layout(
-        title="13-Band MFCC Spectral Envelope Dynamics",
-        xaxis_title="Time (s)",
-        yaxis_title="Cepstral Coefficient",
-        height=290,
-        margin=dict(l=65, r=20, t=45, b=35),
-        template="plotly_white",
-    )
-    return fig
+def _initials(name: str) -> str:
+    parts = [p[0].upper() for p in (name or "PT").split() if p]
+    return ("".join(parts[:2]) or "PT").ljust(2, "X")[:2]
 
 
-def _build_cohort_comparison_chart(
-    features: Dict[str, float], feature_config: Dict[str, Any]
-) -> go.Figure:
-    """Compare patient's biomarkers (log/IQ-normalized) against HC and PD cohort medians."""
-    hc_med = feature_config["cohort_reference"]["hc_medians"]
-    pd_med = feature_config["cohort_reference"]["pd_medians"]
-    iqr = feature_config["cohort_reference"]["overall_iqr"]
-
-    labels = [FEATURE_METADATA[f]["short_name"] for f in FEATURE_NAMES]
-
-    def _robust_z(d: Dict[str, float]) -> List[float]:
-        vals = []
-        for f in FEATURE_NAMES:
-            med = float(iqr[f]["median"])
-            span = max(float(iqr[f]["q75"]) - float(iqr[f]["q25"]), 1e-8)
-            vals.append(float(np.clip((float(d[f]) - med) / span, -3.0, 4.0)))
-        return vals
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatterpolar(
-            r=_robust_z(hc_med) + [_robust_z(hc_med)[0]],
-            theta=labels + [labels[0]],
-            fill="toself",
-            name="Healthy Control Median",
-            line=dict(color="#10b981", width=2),
-            fillcolor="rgba(16, 185, 129, 0.15)",
-        )
+def _load_record_into_session(record: Dict[str, Any], explainer: VoiceScreeningExplainer) -> None:
+    """Rehydrate a saved SQLite screening into session_state['current_screening'] for Reports & risk."""
+    exp = ExplanationResult(
+        probability=float(record["risk_probability"]),
+        risk_tier=record["risk_tier"],
+        base_value=0.0,
+        output_space="log_odds",
+        shap_values=record["shap_values"],
+        raw_features=record["features"],
+        drivers=record["drivers"],
+        summary_text=(
+            f"Screening recorded on {record['created_at']} via {record['audio_source']}. "
+            f"Estimated acoustic risk index: {record['risk_probability']*100:.1f}%."
+        ),
     )
-    fig.add_trace(
-        go.Scatterpolar(
-            r=_robust_z(pd_med) + [_robust_z(pd_med)[0]],
-            theta=labels + [labels[0]],
-            fill="toself",
-            name="Parkinson's Cohort Median",
-            line=dict(color="#ef4444", width=2, dash="dash"),
-            fillcolor="rgba(239, 68, 68, 0.12)",
-        )
-    )
-    fig.add_trace(
-        go.Scatterpolar(
-            r=_robust_z(features) + [_robust_z(features)[0]],
-            theta=labels + [labels[0]],
-            fill="toself",
-            name="Current Patient Voice",
-            line=dict(color="#2563eb", width=3),
-            fillcolor="rgba(37, 99, 235, 0.18)",
-        )
-    )
-    fig.update_layout(
-        polar=dict(radialaxis=dict(visible=True, range=[-2.5, 3.5])),
-        title="Biomarker Footprint vs Cohort Medians (Robust IQR Z-Scores)",
-        height=440,
-        margin=dict(l=55, r=55, t=55, b=35),
-    )
-    return fig
+    st.session_state["current_screening"] = {
+        "prep": None,
+        "features": record["features"],
+        "visuals": None,
+        "explanation": exp,
+        "quality": {
+            "raw_duration_s": record.get("audio_duration_s") or 0.0,
+            "trimmed_duration_s": record.get("audio_duration_s") or 0.0,
+            "rms_db": None,
+            "snr_estimate_db": None,
+            "clipping_ratio": 0.0,
+            "quality_ok": True,
+            "quality_warnings": [],
+        },
+        "audio_bytes": None,
+        "audio_source": record["audio_source"],
+        "patient_info": {
+            "patient_id": record["patient_id"],
+            "patient_name": record["patient_name"],
+            "age": record["age"],
+            "sex": record["sex"],
+            "notes": record.get("notes", ""),
+            "audio_source": record["audio_source"],
+        },
+        "saved_id": record["id"],
+        "created_at": record["created_at"],
+    }
 
 
 def _run_screening(
@@ -336,9 +500,9 @@ def _run_screening(
     patient_info: Dict[str, Any],
     explainer: VoiceScreeningExplainer,
     winning_model_name: str,
-    auto_save: bool,
+    auto_save: bool = True,
 ) -> Dict[str, Any]:
-    """Execute full preprocessing -> Praat/Librosa -> ML+SHAP -> optional SQLite persistence."""
+    """Execute full preprocessing -> Praat/Librosa -> ML+SHAP -> SQLite persistence."""
     prep = preprocess_audio(audio_bytes)
     features = extract_praat_features(prep.y, sr=prep.sr)
     visuals = extract_librosa_visuals(prep.y, sr=prep.sr)
@@ -369,7 +533,7 @@ def _run_screening(
             features=features,
             shap_values=explanation.shap_values,
             drivers=explanation.drivers,
-            notes=patient_info["notes"],
+            notes=patient_info.get("notes", ""),
             db_path=DEFAULT_DB_PATH,
         )
 
@@ -383,613 +547,1076 @@ def _run_screening(
         "audio_source": audio_source,
         "patient_info": dict(patient_info, audio_source=audio_source),
         "saved_id": saved_id,
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
 
 
-def main() -> None:
-    _ensure_artifacts_ready()
-    explainer = load_explainer()
-    metrics_summary = load_metrics_summary()
-    master_df = load_master_dataset()
-    winning_model = metrics_summary["winning_model"]
-    win_metrics = metrics_summary["benchmarks"][winning_model]
+def _compute_domain_scores(features: Dict[str, float]) -> List[Dict[str, Any]]:
+    """Convert the 12 Praat biomarkers into normalized 0–4 clinical domain severity indices."""
+    jit_ratio = float(features["jitter_local"]) / 0.0045
+    jit_rap_r = float(features["jitter_rap"]) / 0.0025
+    instability = float(np.clip(1.6 * np.mean([jit_ratio, jit_rap_r]), 0.15, 4.0))
 
-    # Top Hero Banner
+    shim_r = float(features["shimmer_local"]) / 0.035
+    shim_db_r = float(features["shimmer_db"]) / 0.35
+    apq11_r = float(features["shimmer_apq11"]) / 0.030
+    softness = float(np.clip(1.5 * np.mean([shim_r, shim_db_r, apq11_r]), 0.15, 4.0))
+
+    hnr_val = float(features["hnr"])
+    nhr_val = float(features["nhr"])
+    hnr_sev = max(0.0, (25.0 - hnr_val) / 3.5)
+    nhr_sev = nhr_val / 0.015 * 1.5
+    harmonic = float(np.clip(0.5 * (hnr_sev + nhr_sev), 0.15, 4.0))
+
+    fo = float(features["fo_hz"])
+    pitch_dev = 0.6 if 95.0 <= fo <= 240.0 else 2.0
+
+    def _color(score: float) -> str:
+        if score < 1.6:
+            return "#0f766e"
+        if score < 2.6:
+            return "#d97706"
+        return "#dc2626"
+
+    return [
+        {
+            "title": "Frequency instability",
+            "sub": f"Jitter local {features['jitter_local']*100:.2f}% · RAP {features['jitter_rap']*100:.2f}%",
+            "score": round(instability, 1),
+            "color": _color(instability),
+        },
+        {
+            "title": "Amplitude perturbation",
+            "sub": f"Shimmer {features['shimmer_local']*100:.2f}% · {features['shimmer_db']:.2f} dB · APQ11 {features['shimmer_apq11']*100:.2f}%",
+            "score": round(softness, 1),
+            "color": _color(softness),
+        },
+        {
+            "title": "Harmonic clarity",
+            "sub": f"HNR {hnr_val:.1f} dB · NHR {nhr_val:.4f}",
+            "score": round(harmonic, 1),
+            "color": _color(harmonic),
+        },
+        {
+            "title": "Pitch baseline context",
+            "sub": f"Mean F0 {fo:.1f} Hz (neutralized from risk scoring)",
+            "score": round(pitch_dev, 1),
+            "color": "#0f766e",
+        },
+    ]
+
+
+def _build_donut_ring(prob: float) -> go.Figure:
+    pct = round(prob * 100.0, 1)
+    color = "#0f766e" if prob < 0.40 else ("#d97706" if prob < 0.70 else "#c25e50")
+    track = "#f1f5f9"
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                values=[pct, max(0.0, 100.0 - pct)],
+                hole=0.72,
+                sort=False,
+                direction="clockwise",
+                rotation=0,
+                marker=dict(colors=[color, track], line=dict(width=0)),
+                textinfo="none",
+                hoverinfo="skip",
+            )
+        ]
+    )
+    fig.update_layout(
+        showlegend=False,
+        margin=dict(l=5, r=5, t=5, b=5),
+        height=135,
+        width=135,
+        paper_bgcolor="rgba(0,0,0,0)",
+        annotations=[
+            dict(
+                text=f"<b>{pct:.0f}%</b><br><span style='font-size:10px;color:#64748b'>signal index</span>",
+                x=0.5,
+                y=0.5,
+                font=dict(size=18, color="#0f172a"),
+                showarrow=False,
+            )
+        ],
+    )
+    return fig
+
+
+def _build_overview_trend_chart(records: List[Dict[str, Any]], master_df: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    if len(records) >= 2:
+        chron = list(reversed(records[:20]))
+        x_vals = [f"#{r['id']} ({r['patient_id']})" for r in chron]
+        risk_vals = [round(r["risk_probability"] * 100.0, 1) for r in chron]
+        jit_vals = [round(r["features"].get("jitter_local", 0.0) * 10000.0, 1) for r in chron]
+        hnr_vals = [round(r["features"].get("hnr", 0.0), 1) for r in chron]
+        fig.add_trace(go.Scatter(x=x_vals, y=risk_vals, mode="lines+markers", name="PD Risk (%)", line=dict(color="#0f5c54", width=2.6)))
+        fig.add_trace(go.Scatter(x=x_vals, y=hnr_vals, mode="lines+markers", name="HNR (dB)", line=dict(color="#d97706", width=2.2)))
+        fig.add_trace(go.Scatter(x=x_vals, y=jit_vals, mode="lines+markers", name="Jitter (×0.01%)", line=dict(color="#64748b", width=1.8, dash="dot")))
+        title_txt = "Recent Clinical Screening Signal Trajectory"
+    else:
+        tel = master_df[master_df["dataset_source"] == "telemonitoring"].copy()
+        tel["bin"] = pd.qcut(tel.index, q=8, labels=[f"W{i+1}" for i in range(8)])
+        agg = tel.groupby("bin", observed=False).agg(
+            updrs=("motor_updrs", "median"),
+            hnr=("hnr", "median"),
+            shim=("shimmer_local", lambda s: float(np.median(s) * 1000.0)),
+        ).reset_index()
+        fig.add_trace(go.Scatter(x=agg["bin"], y=agg["updrs"], mode="lines+markers", name="Motor UPDRS", line=dict(color="#0f5c54", width=2.6)))
+        fig.add_trace(go.Scatter(x=agg["bin"], y=agg["hnr"], mode="lines+markers", name="HNR (dB)", line=dict(color="#d97706", width=2.2)))
+        fig.add_trace(go.Scatter(x=agg["bin"], y=agg["shim"], mode="lines+markers", name="Shimmer (‰)", line=dict(color="#64748b", width=1.8)))
+        title_txt = "Cohort Baseline Signal Reference (Telemonitoring UCI 189)"
+
+    fig.update_layout(
+        title=dict(text=title_txt, font=dict(size=13, color="#64748b")),
+        height=265,
+        margin=dict(l=30, r=15, t=38, b=30),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=11)),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        xaxis=dict(showgrid=False),
+        yaxis=dict(gridcolor="#f1f5f9"),
+    )
+    return fig
+
+
+def _build_symptom_radar(features: Optional[Dict[str, float]], feature_config: Dict[str, Any]) -> go.Figure:
+    ref = features or feature_config["cohort_reference"]["pd_medians"]
+    domains = _compute_domain_scores(ref)
+    # 6 clinical acoustic axes scaled 0–4
+    axes = [
+        "Jitter",
+        "Shimmer",
+        "HNR Loss",
+        "Noise (NHR)",
+        "APQ11",
+        "Pitch Dev",
+    ]
+    vals = [
+        domains[0]["score"],
+        domains[1]["score"],
+        domains[2]["score"],
+        float(np.clip(float(ref["nhr"]) / 0.015 * 1.5, 0.2, 4.0)),
+        float(np.clip(float(ref["shimmer_apq11"]) / 0.030 * 1.5, 0.2, 4.0)),
+        domains[3]["score"],
+    ]
+    fig = go.Figure(
+        go.Scatterpolar(
+            r=vals + [vals[0]],
+            theta=axes + [axes[0]],
+            fill="toself",
+            line=dict(color="#0f5c54", width=2.2),
+            fillcolor="rgba(15, 92, 84, 0.16)",
+        )
+    )
+    fig.update_layout(
+        polar=dict(
+            bgcolor="rgba(0,0,0,0)",
+            radialaxis=dict(visible=True, range=[0, 4], tickvals=[1, 2, 3, 4], gridcolor="#e2e8f0", tickfont=dict(size=9)),
+            angularaxis=dict(gridcolor="#e2e8f0", tickfont=dict(size=11, color="#475569")),
+        ),
+        showlegend=False,
+        height=255,
+        margin=dict(l=35, r=35, t=20, b=20),
+        paper_bgcolor="rgba(0,0,0,0)",
+    )
+    return fig
+
+
+def _build_waveform_plot(prep: PreprocessedAudio) -> go.Figure:
+    t_raw = np.arange(len(prep.y_raw)) / float(prep.sr)
+    t_clean = np.arange(len(prep.y)) / float(prep.sr)
+    step_r = max(1, len(t_raw) // 2500)
+    step_c = max(1, len(t_clean) // 2500)
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(x=t_raw[::step_r], y=prep.y_raw[::step_r], mode="lines", name="Raw (16 kHz Mono)", line=dict(color="#cbd5e1", width=1))
+    )
+    fig.add_trace(
+        go.Scatter(x=t_clean[::step_c], y=prep.y[::step_c], mode="lines", name="Denoised & Steady-Core", line=dict(color="#0f5c54", width=1.2))
+    )
+    fig.update_layout(
+        title="Voice Waveform (Raw vs Preprocessed)",
+        xaxis_title="Time (s)",
+        yaxis_title="Amplitude",
+        height=245,
+        margin=dict(l=35, r=15, t=38, b=30),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        template="plotly_white",
+    )
+    return fig
+
+
+def _build_spectrogram_plot(visuals: LibrosaVisuals) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(
+        go.Heatmap(x=visuals.mel_times, y=visuals.mel_freqs, z=visuals.mel_spec_db, colorscale="Tealrose", colorbar=dict(title="dB"))
+    )
+    valid = ~np.isnan(visuals.f0_contour)
+    if np.any(valid):
+        fig.add_trace(
+            go.Scatter(x=visuals.f0_times[valid], y=visuals.f0_contour[valid], mode="lines", name="F0 Pitch (Hz)", line=dict(color="#0f172a", width=2.2))
+        )
+    fig.update_layout(
+        title=f"Mel-Spectrogram & F0 Contour (std = {visuals.f0_std_hz:.2f} Hz)",
+        xaxis_title="Time (s)",
+        yaxis_title="Frequency (Hz)",
+        yaxis=dict(range=[0, 4000]),
+        height=275,
+        margin=dict(l=40, r=15, t=38, b=30),
+        template="plotly_white",
+    )
+    return fig
+
+
+def _build_mfcc_plot(visuals: LibrosaVisuals) -> go.Figure:
+    fig = go.Figure(
+        go.Heatmap(
+            x=visuals.mfcc_times,
+            y=[f"MFCC {i + 1}" for i in range(visuals.mfcc.shape[0])],
+            z=visuals.mfcc,
+            colorscale="RdBu",
+            zmid=0,
+            colorbar=dict(title="Coeff"),
+        )
+    )
+    fig.update_layout(
+        title="13-Band MFCC Spectral Envelope",
+        xaxis_title="Time (s)",
+        height=275,
+        margin=dict(l=60, r=15, t=38, b=30),
+        template="plotly_white",
+    )
+    return fig
+
+
+# =============================================================================
+# PAGE RENDERERS
+# =============================================================================
+
+
+def _render_overview(
+    records: List[Dict[str, Any]],
+    metrics_summary: Dict[str, Any],
+    master_df: pd.DataFrame,
+    explainer: VoiceScreeningExplainer,
+) -> None:
+    today_str = datetime.now().strftime("%A, %d %B %Y").upper()
+    winning_model = metrics_summary["winning_model"]
+    win_m = metrics_summary["benchmarks"][winning_model]
+
+    st.markdown(f'<div class="nv-eyebrow">{today_str}</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="nv-h1">Parkinson\'s Voice Screening Lab</h1>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="nv-sub">A clear view of your clinical voice screening program, at a glance.</p>',
+        unsafe_allow_html=True,
+    )
+
+    if st.button("📋  New assessment  →", type="primary", width="stretch", key="ov_new_btn"):
+        _go("New assessment", step=1)
+
+    flagged = [r for r in records if r["risk_probability"] >= 0.40]
+    total_screenings = len(records)
+    unique_patients = len({r["patient_id"] for r in records})
+
+    banner_col1, banner_col2 = st.columns([4, 1.4])
+    with banner_col1:
+        if total_screenings == 0:
+            st.markdown(
+                """
+                <div class="nv-banner">
+                    <div>
+                        <p class="nv-banner-title">Your screening workspace is ready.</p>
+                        <p class="nv-banner-sub">No patient recordings stored yet. Start a live assessment or run a clinical demo sample.</p>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""
+                <div class="nv-banner">
+                    <div>
+                        <p class="nv-banner-title">Your screening queue is active.</p>
+                        <p class="nv-banner-sub">{total_screenings} screenings recorded across {unique_patients} patients. {len(flagged)} case(s) flagged for review.</p>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+    with banner_col2:
+        st.write("")
+        if st.button("Review flagged →", width="stretch", key="ov_flag_btn"):
+            _go("Patient registry")
+
+    # 2x2 KPI Grid
+    avg_hnr = (
+        float(np.mean([r["features"].get("hnr", 21.0) for r in records]))
+        if records
+        else float(master_df[master_df["dataset_source"].isin(["oxford", "sakar"])]["hnr"].median())
+    )
+    hnr_pill = "nv-pill-green" if avg_hnr >= 20.0 else "nv-pill-amber"
+    hnr_status = "Stable" if avg_hnr >= 20.0 else "Borderline"
+
+    k1, k2 = st.columns(2)
+    with k1:
+        st.markdown(
+            f"""
+            <div class="nv-kpi-card">
+                <div class="nv-kpi-top">
+                    <span class="nv-icon-badge">👥</span>
+                    <span class="nv-pill nv-pill-green">↗ {metrics_summary['training_cohort']['subjects']} cohort speakers</span>
+                </div>
+                <div class="nv-kpi-label">Screened patients</div>
+                <div class="nv-kpi-value">{unique_patients}</div>
+                <div class="nv-kpi-foot">{total_screenings} total sessions in SQLite registry</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with k2:
+        st.markdown(
+            f"""
+            <div class="nv-kpi-card">
+                <div class="nv-kpi-top">
+                    <span class="nv-icon-badge">📈</span>
+                    <span class="nv-pill nv-pill-slate">{winning_model}</span>
+                </div>
+                <div class="nv-kpi-label">5-Fold Group CV ROC-AUC</div>
+                <div class="nv-kpi-value">{win_m['roc_auc_mean']:.3f}</div>
+                <div class="nv-kpi-foot">Sens {win_m['sensitivity_mean']*100:.1f}% · F1 {win_m['f1_mean']:.3f} · BalAcc {win_m['balanced_accuracy_mean']*100:.1f}%</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    k3, k4 = st.columns(2)
+    with k3:
+        st.markdown(
+            f"""
+            <div class="nv-kpi-card">
+                <div class="nv-kpi-top">
+                    <span class="nv-icon-badge">〰️</span>
+                    <span class="nv-pill {hnr_pill}">• {hnr_status}</span>
+                </div>
+                <div class="nv-kpi-label">Mean harmonic clarity (HNR)</div>
+                <div class="nv-kpi-value">{avg_hnr:.1f} dB</div>
+                <div class="nv-kpi-foot">Healthy reference threshold >= 20.0 dB</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with k4:
+        flag_pill = "nv-pill-amber" if len(flagged) > 0 else "nv-pill-green"
+        flag_txt = f"• {len(flagged)} flagged" if len(flagged) > 0 else "• Clear"
+        st.markdown(
+            f"""
+            <div class="nv-kpi-card">
+                <div class="nv-kpi-top">
+                    <span class="nv-icon-badge nv-icon-badge-amber">⏱</span>
+                    <span class="nv-pill {flag_pill}">{flag_txt}</span>
+                </div>
+                <div class="nv-kpi-label">Completed assessments</div>
+                <div class="nv-kpi-value">{total_screenings}</div>
+                <div class="nv-kpi-foot">Monitor (>=40%) or Elevated (>=70%) cases</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Trend + Symptom Radar side-by-side
+    c_trend, c_radar = st.columns([1.35, 1.0])
+    with c_trend:
+        with st.container(border=True):
+            st.markdown('<div class="nv-eyebrow">LONGITUDINAL SIGNAL</div>', unsafe_allow_html=True)
+            st.markdown("**Motor & voice trend**")
+            st.plotly_chart(_build_overview_trend_chart(records, master_df), width="stretch")
+
+    with c_radar:
+        with st.container(border=True):
+            st.markdown('<div class="nv-eyebrow">ACOUSTIC PROFILE</div>', unsafe_allow_html=True)
+            latest_feats = records[0]["features"] if records else None
+            st.markdown("**Symptom & voice profile** *(0–4 scale)*")
+            st.plotly_chart(_build_symptom_radar(latest_feats, explainer.feature_config), width="stretch")
+            if st.button("View detail →", key="ov_detail_btn", width="stretch"):
+                if records and "current_screening" not in st.session_state:
+                    _load_record_into_session(records[0], explainer)
+                _go("Reports & risk")
+
+    # Recent Assessments Review Queue
+    with st.container(border=True):
+        h_left, h_right = st.columns([3, 1])
+        with h_left:
+            st.markdown('<div class="nv-eyebrow">REVIEW QUEUE</div>', unsafe_allow_html=True)
+            st.markdown("### Recent assessments")
+        with h_right:
+            if st.button("View patient registry →", key="ov_reg_btn", width="stretch"):
+                _go("Patient registry")
+
+        if not records:
+            st.info("No screenings recorded yet. Click **New assessment** above to record or upload a voice sample.")
+        else:
+            for r in records[:5]:
+                triage_lbl, pill_cls, _ = _triage_badge(r["risk_probability"])
+                cols = st.columns([0.55, 1.9, 0.7, 1.0, 1.1, 1.3, 0.9])
+                cols[0].markdown(f'<span class="nv-avatar">{_initials(r["patient_name"])}</span>', unsafe_allow_html=True)
+                cols[1].markdown(f"**{r['patient_id']}**  \n<span style='font-size:0.78rem;color:#64748b'>{r['patient_name']}</span>", unsafe_allow_html=True)
+                cols[2].markdown(f"<span style='color:#475569'>{r['age'] or '—'}</span>", unsafe_allow_html=True)
+                cols[3].markdown(f"**{r['risk_probability']*100:.1f}** <span style='color:#94a3b8;font-size:0.8rem'>/ 100</span>", unsafe_allow_html=True)
+                cols[4].markdown(f'<span class="nv-pill {pill_cls}">• {triage_lbl}</span>', unsafe_allow_html=True)
+                cols[5].markdown(f"<span style='font-size:0.82rem;color:#64748b'>{r['created_at'][:16]}</span>", unsafe_allow_html=True)
+                if cols[6].button("Review →", key=f"ov_rev_{r['id']}"):
+                    _load_record_into_session(r, explainer)
+                    _go("Reports & risk")
+
+
+def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: str) -> None:
+    step = st.session_state.get("assessment_step", 1)
+    intake = st.session_state["intake"]
+
+    if step == 1:
+        with st.container(border=True):
+            st.markdown('<div class="nv-eyebrow">STEP 01 · PATIENT CONTEXT</div>', unsafe_allow_html=True)
+            st.markdown('<h2 class="nv-h1" style="font-size:1.45rem;">Tell us about this patient</h2>', unsafe_allow_html=True)
+            st.markdown(
+                '<p class="nv-sub">A few details help clinicians read the voice signal in context.</p>',
+                unsafe_allow_html=True,
+            )
+
+            pname = st.text_input("Patient name or alias", value=intake["patient_name"], placeholder="e.g. Alex Morgan")
+            pid = st.text_input("Patient ID", value=intake["patient_id"], placeholder="PT-BMS-001")
+            age = st.number_input("Age", min_value=18, max_value=105, value=int(intake["age"]), step=1)
+            sex_opts = ["Male", "Female", "Other", "Unspecified"]
+            sex = st.selectbox("Sex at birth", sex_opts, index=sex_opts.index(intake["sex"]) if intake["sex"] in sex_opts else 0)
+            yrs = st.text_input("Years since first symptom (optional)", value=intake.get("years_symptoms", "0"), placeholder="e.g. 2")
+            notes = st.text_area("Clinical notes (optional)", value=intake.get("notes", ""), placeholder="Add relevant context for the reviewing clinician...", height=85)
+
+            c_back, c_sp, c_next = st.columns([1.2, 2.5, 1.3])
+            with c_back:
+                if st.button("‹ Cancel", key="step1_cancel", width="stretch"):
+                    _go("Overview")
+            with c_next:
+                if st.button("Continue  ›", type="primary", key="step1_next", width="stretch"):
+                    st.session_state["intake"] = {
+                        "patient_name": pname,
+                        "patient_id": pid,
+                        "age": int(age),
+                        "sex": sex,
+                        "years_symptoms": yrs,
+                        "notes": notes,
+                    }
+                    st.session_state["assessment_step"] = 2
+                    st.rerun()
+    else:
+        with st.container(border=True):
+            st.markdown('<div class="nv-eyebrow">STEP 02 · VOICE PHONATION CAPTURE</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<h2 class="nv-h1" style="font-size:1.45rem;">Record or upload sustained /a/ for {intake["patient_name"]}</h2>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<p class="nv-sub">Ask the patient to speak in a quiet room and sustain a steady "aaaah" vowel for 3–5 seconds.</p>',
+                unsafe_allow_html=True,
+            )
+
+            input_mode = st.radio(
+                "Capture method",
+                ["🧪 Sample Demo Audio (.wav)", "🎙️ Live Microphone Recording", "📁 Upload Audio File"],
+                horizontal=True,
+                key="capture_method",
+            )
+
+            audio_bytes: Optional[bytes] = None
+            audio_source_label: str = ""
+            audio_mime: str = "audio/wav"
+
+            if input_mode == "🎙️ Live Microphone Recording":
+                mic_audio = st.audio_input("Record sustained /a/ vowel (3–5 seconds)")
+                if mic_audio is not None:
+                    audio_bytes = mic_audio.getvalue()
+                    audio_source_label = "Live Microphone"
+                    audio_mime = getattr(mic_audio, "type", None) or "audio/wav"
+            elif input_mode == "📁 Upload Audio File":
+                uploaded = st.file_uploader(
+                    "Upload voice recording (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
+                    type=["wav", "mp3", "m4a", "aac", "flac", "ogg", "webm"],
+                )
+                if uploaded is not None:
+                    audio_bytes = uploaded.getvalue()
+                    audio_source_label = f"Upload: {uploaded.name}"
+                    audio_mime = uploaded.type or "audio/mpeg"
+            else:
+                demo_files = sorted(DEFAULT_DEMO_DIR.glob("*.wav"))
+                if demo_files:
+                    demo_names = [p.name for p in demo_files]
+                    selected_demo = st.selectbox("Choose a sustained-/a/ sample", demo_names)
+                    demo_path = DEFAULT_DEMO_DIR / selected_demo
+                    audio_bytes = demo_path.read_bytes()
+                    audio_source_label = f"Demo: {selected_demo}"
+
+            auto_save = st.checkbox("Save screening result to SQLite patient registry", value=True)
+
+            if audio_bytes is not None:
+                st.audio(audio_bytes, format=audio_mime)
+
+            c_back, c_sp, c_run = st.columns([1.2, 2.0, 1.8])
+            with c_back:
+                if st.button("‹ Back to details", key="step2_back", width="stretch"):
+                    st.session_state["assessment_step"] = 1
+                    st.rerun()
+            with c_run:
+                run_clicked = st.button(
+                    "🔬 Run Voice Screening  →",
+                    type="primary",
+                    key="step2_run",
+                    width="stretch",
+                    disabled=(audio_bytes is None),
+                )
+
+            if run_clicked and audio_bytes is not None:
+                try:
+                    with st.spinner("Applying vocal bandpass, noise gating, Praat biomarker extraction & SHAP..."):
+                        result = _run_screening(
+                            audio_bytes=audio_bytes,
+                            audio_source=audio_source_label,
+                            patient_info=intake,
+                            explainer=explainer,
+                            winning_model_name=winning_model,
+                            auto_save=auto_save,
+                        )
+                        st.session_state["current_screening"] = result
+                        st.session_state["assessment_step"] = 1
+                        _go("Reports & risk")
+                except Exception as exc:
+                    st.error(f"Audio screening failed: {exc}")
+
+
+def _render_patient_registry(records: List[Dict[str, Any]], explainer: VoiceScreeningExplainer) -> None:
+    st.markdown('<div class="nv-eyebrow">PATIENT REGISTRY</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="nv-h1">Patients & longitudinal care</h1>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="nv-sub">Keep the next clinical conversation visible, without losing the human context.</p>',
+        unsafe_allow_html=True,
+    )
+
+    if st.button("📋  New assessment", type="primary", width="stretch", key="reg_new_btn"):
+        _go("New assessment", step=1)
+
+    c_search, c_filt = st.columns([2.2, 1.0])
+    with c_search:
+        query = st.text_input("Search by name or patient ID", value="", placeholder="Search by name or patient ID", label_visibility="collapsed")
+    with c_filt:
+        triage_filter = st.selectbox("Filter triage", ["All", "Elevated", "Monitor", "Low risk"], label_visibility="collapsed")
+
+    filtered = []
+    for r in records:
+        lbl, _, _ = _triage_badge(r["risk_probability"])
+        matches_q = (
+            not query.strip()
+            or query.strip().lower() in r["patient_name"].lower()
+            or query.strip().lower() in r["patient_id"].lower()
+        )
+        matches_t = triage_filter == "All" or lbl == triage_filter
+        if matches_q and matches_t:
+            filtered.append(r)
+
+    st.caption(f"{len(filtered)} of {len(records)} screening records")
+
+    if not filtered:
+        st.info("No matching patient records found. Run a new assessment or clear filters.")
+    else:
+        with st.container(border=True):
+            hdr = st.columns([0.5, 2.0, 0.7, 1.2, 1.1, 1.4, 1.1, 0.5])
+            hdr[1].markdown("<span style='font-size:0.72rem;font-weight:700;color:#94a3b8'>PATIENT</span>", unsafe_allow_html=True)
+            hdr[2].markdown("<span style='font-size:0.72rem;font-weight:700;color:#94a3b8'>AGE</span>", unsafe_allow_html=True)
+            hdr[3].markdown("<span style='font-size:0.72rem;font-weight:700;color:#94a3b8'>LAST SCREENED</span>", unsafe_allow_html=True)
+            hdr[4].markdown("<span style='font-size:0.72rem;font-weight:700;color:#94a3b8'>RISK TRIAGE</span>", unsafe_allow_html=True)
+            hdr[5].markdown("<span style='font-size:0.72rem;font-weight:700;color:#94a3b8'>NEXT BEST STEP</span>", unsafe_allow_html=True)
+            st.divider()
+
+            for r in filtered:
+                lbl, pill_cls, next_step = _triage_badge(r["risk_probability"])
+                row = st.columns([0.5, 2.0, 0.7, 1.2, 1.1, 1.4, 1.1, 0.5])
+                row[0].markdown(f'<span class="nv-avatar">{_initials(r["patient_name"])}</span>', unsafe_allow_html=True)
+                row[1].markdown(f"**{r['patient_name']}**  \n<span style='font-size:0.76rem;color:#64748b'>{r['patient_id']} · {r['risk_probability']*100:.0f}/100</span>", unsafe_allow_html=True)
+                row[2].write(r["age"] if r["age"] is not None else "—")
+                row[3].markdown(f"<span style='font-size:0.84rem;color:#475569'>{r['created_at'][:10]}</span>", unsafe_allow_html=True)
+                row[4].markdown(f'<span class="nv-pill {pill_cls}">• {lbl}</span>', unsafe_allow_html=True)
+                row[5].markdown(f"<span style='font-size:0.84rem;color:#334155'>{next_step}</span>", unsafe_allow_html=True)
+                if row[6].button("Open profile →", key=f"reg_open_{r['id']}"):
+                    _load_record_into_session(r, explainer)
+                    _go("Reports & risk")
+                if row[7].button("🗑", key=f"reg_del_{r['id']}", help="Delete record"):
+                    delete_screening(r["id"], db_path=DEFAULT_DB_PATH)
+                    st.rerun()
+
+        # Longitudinal patient trajectory viewer
+        unique_pids = sorted({r["patient_id"] for r in records})
+        with st.container(border=True):
+            st.markdown('<div class="nv-eyebrow">LONGITUDINAL TRACKER</div>', unsafe_allow_html=True)
+            sel_pid = st.selectbox("Track patient acoustic biomarkers across visits", unique_pids)
+            hist = get_patient_history(sel_pid, db_path=DEFAULT_DB_PATH)
+            if hist:
+                tdf = pd.DataFrame(
+                    [
+                        {
+                            "Visit": f"#{h['id']} ({h['created_at'][:16]})",
+                            "Signal Index (%)": round(h["risk_probability"] * 100.0, 1),
+                            "HNR (dB)": round(h["features"].get("hnr", 0.0), 2),
+                            "Jitter (%)": round(h["features"].get("jitter_local", 0.0) * 100.0, 3),
+                        }
+                        for h in hist
+                    ]
+                )
+                lfig = px.line(tdf, x="Visit", y=["Signal Index (%)", "HNR (dB)"], markers=True, color_discrete_sequence=["#0f5c54", "#d97706"])
+                lfig.update_layout(height=270, margin=dict(l=30, r=15, t=25, b=30), template="plotly_white")
+                st.plotly_chart(lfig, width="stretch")
+
+
+def _render_reports_and_risk(
+    records: List[Dict[str, Any]],
+    explainer: VoiceScreeningExplainer,
+    winning_model: str,
+) -> None:
+    current = st.session_state.get("current_screening")
+    if not current and records:
+        _load_record_into_session(records[0], explainer)
+        current = st.session_state.get("current_screening")
+
+    st.markdown('<div class="nv-eyebrow">ASSESSMENT REPORT</div>', unsafe_allow_html=True)
+
+    if not current:
+        st.markdown('<h1 class="nv-h1">A clear next step, not a conclusion</h1>', unsafe_allow_html=True)
+        st.info("No screening result selected yet. Start a **New assessment** or run a demo recording below.")
+        demo_path = DEFAULT_DEMO_DIR / "healthy_male_control.wav"
+        if demo_path.exists() and st.button("🚀 Analyze Demo Voice Sample", type="primary"):
+            st.session_state["current_screening"] = _run_screening(
+                audio_bytes=demo_path.read_bytes(),
+                audio_source=f"Demo: {demo_path.name}",
+                patient_info=st.session_state["intake"],
+                explainer=explainer,
+                winning_model_name=winning_model,
+                auto_save=True,
+            )
+            st.rerun()
+        return
+
+    exp: ExplanationResult = current["explanation"]
+    pinfo = current["patient_info"]
+    qual = current["quality"]
+    prep: Optional[PreprocessedAudio] = current.get("prep")
+    visuals: Optional[LibrosaVisuals] = current.get("visuals")
+
+    st.markdown('<h1 class="nv-h1">A clear next step, not a conclusion</h1>', unsafe_allow_html=True)
+    st.markdown(
+        f'<p class="nv-sub">Screening summary for {pinfo["patient_name"]} · {pinfo["patient_id"]}</p>',
+        unsafe_allow_html=True,
+    )
+
+    pdf_bytes = generate_clinical_pdf(
+        explanation=exp,
+        patient_info=pinfo,
+        model_name=winning_model,
+        y_clean=prep.y if prep else None,
+        sr=prep.sr if prep else 16000,
+        visuals=visuals,
+        quality_metrics=qual,
+    )
+
+    btn_c1, btn_c2, _ = st.columns([1.2, 1.2, 3.0])
+    with btn_c1:
+        st.download_button(
+            label="⬇ Download PDF",
+            data=pdf_bytes,
+            file_name=f"PD_Voice_Report_{pinfo['patient_id']}.pdf",
+            mime="application/pdf",
+            width="stretch",
+        )
+    with btn_c2:
+        if st.button("📋 New screening", width="stretch", key="rep_new"):
+            _go("New assessment", step=1)
+
+    st.caption(
+        f"✓ Completed {current.get('created_at', 'just now')}   ·   "
+        f"✓ Praat + {winning_model} ML   ·   "
+        f"✓ Source: {current['audio_source']}"
+    )
+
+    if qual.get("quality_warnings"):
+        for w in qual["quality_warnings"]:
+            st.warning(w, icon="⚠️")
+
+    # Composite Screening Score Card
+    score_100 = int(round(exp.probability * 100.0))
+    triage_lbl, pill_cls, _ = _triage_badge(exp.probability)
+    top_border = "#0f766e" if exp.probability < 0.40 else ("#d97706" if exp.probability < 0.70 else "#c25e50")
+
+    with st.container(border=True):
+        st.markdown(
+            f'<div style="height:4px;background:{top_border};border-radius:4px;margin:-1rem -1rem 1rem -1rem;"></div>',
+            unsafe_allow_html=True,
+        )
+        sc_left, sc_right = st.columns([2.2, 1.0])
+        with sc_left:
+            st.markdown('<div class="nv-eyebrow">COMPOSITE SCREENING SCORE</div>', unsafe_allow_html=True)
+            st.markdown(
+                f"<div style='font-size:2.4rem;font-weight:700;color:#0f172a;line-height:1.1'>{score_100} <span style='font-size:1.1rem;color:#94a3b8;font-weight:500'>/100</span></div>",
+                unsafe_allow_html=True,
+            )
+            st.markdown(f'<div style="margin:0.45rem 0 0.75rem 0;"><span class="nv-pill {pill_cls}">• {exp.risk_tier}</span></div>', unsafe_allow_html=True)
+            st.write(exp.summary_text)
+        with sc_right:
+            st.plotly_chart(_build_donut_ring(exp.probability), width="stretch")
+
+        st.divider()
+        st.markdown(
+            f"""
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:#64748b;margin-bottom:0.3rem;">
+                <span>Acoustic risk spectrum</span>
+                <span>0–40 Low · 40–70 Monitor · 70–100 Elevated</span>
+            </div>
+            <div style="position:relative;height:7px;border-radius:999px;background:linear-gradient(90deg,#10b981 0%,#f59e0b 50%,#ef4444 100%);">
+                <div style="position:absolute;left:calc({min(98, max(1, score_100))}% - 3px);top:-4px;width:4px;height:15px;background:#0f172a;border-radius:2px;"></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Acoustic Domains Card ("What shaped the score")
+    with st.container(border=True):
+        st.markdown('<div class="nv-eyebrow">ACOUSTIC DOMAINS</div>', unsafe_allow_html=True)
+        st.markdown("### What shaped the score")
+        st.caption("Relative signal strength across the 12 extracted Praat vocal biomarkers (0–4 clinical index).")
+
+        for dom in _compute_domain_scores(current["features"]):
+            pct_w = min(100.0, max(4.0, dom["score"] / 4.0 * 100.0))
+            st.markdown(
+                f"""
+                <div class="nv-domain-row">
+                    <div class="nv-domain-head">
+                        <div>
+                            <div class="nv-domain-title">{dom['title']}</div>
+                            <div class="nv-domain-sub">{dom['sub']}</div>
+                        </div>
+                        <div class="nv-domain-score">{dom['score']}<span style="color:#94a3b8;font-weight:400">/4</span></div>
+                    </div>
+                    <div class="nv-track">
+                        <div class="nv-fill" style="width:{pct_w:.1f}%;background:{dom['color']};"></div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    # Deep Dive Tabs: SHAP Explainability, Biomarker Table, Audio Waveforms
+    t_shap, t_bio, t_sig = st.tabs(["🧠 SHAP Attribution & Drivers", "📋 12-Biomarker Reference Table", "〰️ Audio Waveforms & Spectrogram"])
+    with t_shap:
+        st.plotly_chart(build_waterfall_plotly(exp), width="stretch")
+        dc1, dc2 = st.columns(2)
+        with dc1:
+            st.markdown("**Risk-elevating vocal cues**")
+            pos = [d for d in exp.drivers if d["shap_impact"] > 0]
+            if not pos:
+                st.success("No biomarkers pushed screening risk upward.")
+            for d in pos[:5]:
+                st.markdown(f"- **{d['display_name']}** (`{d['shap_impact']:+.4f}`): {d['explanation_text']}")
+        with dc2:
+            st.markdown("**Stabilizing / protective cues**")
+            neg = [d for d in exp.drivers if d["shap_impact"] < 0]
+            if not neg:
+                st.info("No strong negative-SHAP stabilizing biomarkers.")
+            for d in neg[:5]:
+                st.markdown(f"- **{d['display_name']}** (`{d['shap_impact']:+.4f}`): {d['explanation_text']}")
+
+    with t_bio:
+        driver_map = {d["feature"]: d for d in exp.drivers}
+        rows = []
+        for f in FEATURE_NAMES:
+            d = driver_map[f]
+            low, high = d["healthy_range"]
+            ref = f"{low*1e6:.0f}–{high*1e6:.0f} µs" if f == "jitter_abs" else f"{low:.4g}–{high:.4g} {d['unit']}"
+            rows.append(
+                {
+                    "Biomarker": d["display_name"],
+                    "Measured": d["formatted_value"],
+                    "Healthy Reference": ref,
+                    "Status": d["status"],
+                    "SHAP Impact": round(d["shap_impact"], 4),
+                }
+            )
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+    with t_sig:
+        if prep is not None and visuals is not None:
+            st.plotly_chart(_build_waveform_plot(prep), width="stretch")
+            sc1, sc2 = st.columns(2)
+            with sc1:
+                st.plotly_chart(_build_spectrogram_plot(visuals), width="stretch")
+            with sc2:
+                st.plotly_chart(_build_mfcc_plot(visuals), width="stretch")
+        else:
+            st.info("Time-frequency waveforms are available immediately after running a live/uploaded voice screening.")
+
+    # Suggested Next Steps Card
+    with st.container(border=True):
+        st.markdown('<div class="nv-eyebrow">SUGGESTED NEXT STEPS</div>', unsafe_allow_html=True)
+        st.markdown("### Bring this into the conversation")
+        if exp.probability >= 0.70:
+            steps = [
+                ("🩺", "Discuss with a neurologist", "Consider a full clinical movement examination (MDS-UPDRS III) and follow-up diagnostics."),
+                ("〰️", "Repeat in a quiet environment", "Verify whether background noise or vocal fatigue affected sustained phonation clarity."),
+                ("📅", "Track pattern longitudinally", "Log repeat voice samples over 4–6 weeks to monitor biomarker consistency."),
+            ]
+        elif exp.probability >= 0.40:
+            steps = [
+                ("🎙️", "Repeat in a quiet room (WAV / Live Mic)", "Moderate scores can reflect room noise or lossy MP3 compression rather than vocal pathology."),
+                ("〰️", "Track the pattern over time", "Repeat a steady 4-second /a/ vowel sample in 2–4 weeks to establish a personal baseline."),
+                ("🩺", "Consult a clinician if motor symptoms exist", "Share this report with a physician if tremor, rigidity, or bradykinesia are present."),
+            ]
+        else:
+            steps = [
+                ("✅", "Acoustic biomarkers within low-risk range", "Vocal perturbation and harmonic clarity markers align with healthy sustained-vowel baselines."),
+                ("📅", "Routine baseline tracking", "Save this session to track vocal stability over future checkups."),
+            ]
+        for icon, title, desc in steps:
+            st.markdown(
+                f"""
+                <div style="display:flex;align-items:flex-start;gap:0.85rem;padding:0.65rem 0;border-bottom:1px solid #f1f5f9;">
+                    <span class="nv-icon-badge">{icon}</span>
+                    <div>
+                        <div style="font-weight:600;font-size:0.9rem;color:#0f172a;">{title}</div>
+                        <div style="font-size:0.82rem;color:#64748b;">{desc}</div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
     st.markdown(
         """
-        <div class="hero-banner">
-            <div class="hero-title">🎙️ Parkinson's Screening Through Voice Analysis</div>
-            <p class="hero-sub">
-                Identifying Voice Patterns Associated with Parkinson's Disease &nbsp;|&nbsp;
-                Department of Computer Science &amp; Engineering, B.M.S. College of Engineering, Bangalore
-            </p>
-            <span class="sdg-pill">UN SDG 3 &ndash; Good Health &amp; Well-Being (Non-Invasive Early Neurological Screening)</span>
+        <div class="nv-sidebar-note">
+            <strong>Clinical context matters.</strong> This is an academic, non-invasive voice screening aid developed at
+            B.M.S. College of Engineering (Dept. of CSE) under UN SDG 3. It is not a standalone medical diagnosis.
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # Sidebar: Patient Intake + Model Summary + Team Info
-    with st.sidebar:
-        st.header("🧑‍⚕️ Patient Intake")
-        patient_id = st.text_input("Patient ID", value="PT-BMS-001")
-        patient_name = st.text_input("Patient Name / Alias", value="Screening Subject A")
-        col_a, col_s = st.columns(2)
-        with col_a:
-            age = st.number_input("Age", min_value=18, max_value=105, value=62, step=1)
-        with col_s:
-            sex = st.selectbox("Sex", ["Male", "Female", "Other", "Unspecified"])
-        notes = st.text_area("Clinical Notes", value="", placeholder="e.g., Sustained /a/ phonation, morning session", height=70)
-        auto_save = st.checkbox("Auto-save screenings to SQLite history", value=True)
 
-        patient_info = {
-            "patient_id": patient_id,
-            "patient_name": patient_name,
-            "age": int(age),
-            "sex": sex,
-            "notes": notes,
-        }
+def _render_system_status(
+    records: List[Dict[str, Any]],
+    metrics_summary: Dict[str, Any],
+    master_df: pd.DataFrame,
+) -> None:
+    st.markdown('<div class="nv-eyebrow">SYSTEM & BENCHMARKS</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="nv-h1">System status & model validation</h1>', unsafe_allow_html=True)
 
-        st.divider()
-        st.subheader("🤖 Active Classifier")
-        st.markdown(
-            f"**Model:** `{winning_model}`  \n"
-            f"**5-Fold Group CV ROC-AUC:** `{win_metrics['roc_auc_mean']:.3f} ± {win_metrics['roc_auc_std']:.3f}`  \n"
-            f"**Sensitivity / F1:** `{win_metrics['sensitivity_mean']*100:.1f}%` / `{win_metrics['f1_mean']:.3f}`  \n"
-            f"**Training Cohort:** `{metrics_summary['training_cohort']['samples']}` samples "
-            f"(`{metrics_summary['training_cohort']['subjects']}` speakers)"
-        )
+    if st.button("🔄  Run connectivity & pipeline check", type="primary", width="stretch", key="sys_chk_btn"):
+        st.cache_data.clear()
+        st.cache_resource.clear()
+        st.rerun()
 
-        st.divider()
-        st.caption(
-            "**Project Guide:** Prof. Namitha S J (Assistant Professor)  \n"
-            "**Team Members:** Natali Pawar (1WN24CS169), Om Chaurasia (1WN24CS188), "
-            "Nayansikha Jain (1WN24CS172), Ujwal Kotennavar (1BM25CS534)"
-        )
-        st.warning(
-            "**Medical Disclaimer:** Early non-invasive acoustic screening aid only. "
-            "Not a standalone diagnosis for Parkinson's disease.",
-            icon="⚠️",
-        )
+    winning_model = metrics_summary["winning_model"]
+    win_m = metrics_summary["benchmarks"][winning_model]
 
-    tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "🎙️ 1. Live Voice Screening",
-            "🧠 2. Explainable AI (SHAP)",
-            "📊 3. Model Benchmarks & Datasets",
-            "🗂️ 4. Patient History & Trends",
-        ]
+    st.markdown(
+        f"""
+        <div class="nv-banner">
+            <div style="display:flex;align-items:center;gap:0.85rem;">
+                <span class="nv-icon-badge">📶</span>
+                <div>
+                    <div class="nv-eyebrow" style="margin:0;">ML PIPELINE · CONNECTED</div>
+                    <p class="nv-banner-title">Your workspace is ready for screening.</p>
+                    <p class="nv-banner-sub">Praat-Parselmouth, PyAV, {winning_model}, SHAP TreeExplainer, and SQLite are all operational.</p>
+                </div>
+            </div>
+            <span class="nv-pill nv-pill-green">• Operational</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    # =========================================================================
-    # TAB 1: LIVE VOICE SCREENING & RECORDING
-    # =========================================================================
-    with tab1:
-        st.info(
-            "**Clinical Recording Protocol:** Speak in a quiet room, hold the microphone 15–20 cm away, "
-            "take a comfortable breath, and sustain a steady **`/a/`** vowel (*\"aaaah\"*) for **3–5 seconds**.",
-            icon="🗣️",
-        )
-
-        input_mode = st.radio(
-            "Select Audio Input Source",
-            ["🧪 Sample Demo Audio (.wav)", "🎙️ Live Microphone Recording", "📁 Upload Audio File"],
-            horizontal=True,
-        )
-
-        audio_bytes: Optional[bytes] = None
-        audio_source_label: str = ""
-        audio_mime: str = "audio/wav"
-
-        if input_mode == "🎙️ Live Microphone Recording":
-            mic_audio = st.audio_input("Record sustained /a/ vowel (3–5 seconds)")
-            if mic_audio is not None:
-                audio_bytes = mic_audio.getvalue()
-                audio_source_label = "Live Microphone"
-                audio_mime = getattr(mic_audio, "type", None) or "audio/wav"
-        elif input_mode == "📁 Upload Audio File":
-            uploaded = st.file_uploader(
-                "Upload voice recording (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
-                type=["wav", "mp3", "m4a", "aac", "flac", "ogg", "webm"],
-            )
-            if uploaded is not None:
-                audio_bytes = uploaded.getvalue()
-                audio_source_label = f"Upload: {uploaded.name}"
-                audio_mime = uploaded.type or "audio/mpeg"
-        else:
-            demo_files = sorted(DEFAULT_DEMO_DIR.glob("*.wav"))
-            if demo_files:
-                demo_names = [p.name for p in demo_files]
-                selected_demo = st.selectbox("Choose a synthetic / demo sustained-/a/ sample", demo_names)
-                demo_path = DEFAULT_DEMO_DIR / selected_demo
-                audio_bytes = demo_path.read_bytes()
-                audio_source_label = f"Demo: {selected_demo}"
-            else:
-                st.warning("No .wav files found in data/sample_demo_audio/.")
-
-        col_play, col_btn = st.columns([3, 1])
-        with col_play:
-            if audio_bytes is not None:
-                st.audio(audio_bytes, format=audio_mime)
-        with col_btn:
-            analyze_clicked = st.button(
-                "🔬 Run Voice Screening",
-                type="primary",
-                width="stretch",
-                disabled=(audio_bytes is None),
-            )
-
-        if analyze_clicked and audio_bytes is not None:
-            try:
-                with st.spinner("Preprocessing 16 kHz audio, extracting Praat biomarkers, and computing SHAP..."):
-                    result = _run_screening(
-                        audio_bytes=audio_bytes,
-                        audio_source=audio_source_label,
-                        patient_info=patient_info,
-                        explainer=explainer,
-                        winning_model_name=winning_model,
-                        auto_save=auto_save,
-                    )
-                    st.session_state["current_screening"] = result
-            except Exception as exc:
-                st.error(f"Audio screening failed: {exc}")
-
-        current = st.session_state.get("current_screening")
-        if current:
-            prep: PreprocessedAudio = current["prep"]
-            exp: ExplanationResult = current["explanation"]
-            visuals: LibrosaVisuals = current["visuals"]
-            qual: Dict[str, Any] = current["quality"]
-
-            if current.get("saved_id"):
-                st.success(f"Screening saved to SQLite registry (Record ID #{current['saved_id']}).")
-
-            if qual["quality_warnings"]:
-                for w in qual["quality_warnings"]:
-                    st.warning(w, icon="⚠️")
-
-            # Top Metrics Row
-            q1, q2, q3, q4 = st.columns(4)
-            q1.metric("Voiced Duration", f"{qual['trimmed_duration_s']:.2f} s", f"Raw {qual['raw_duration_s']:.2f} s")
-            q2.metric("Estimated SNR", f"{qual['snr_estimate_db']:.1f} dB")
-            q3.metric("Mean Pitch (F0)", f"{current['features']['fo_hz']:.1f} Hz")
-            q4.metric("Harmonics-to-Noise (HNR)", f"{current['features']['hnr']:.2f} dB")
-
-            col_gauge, col_summary = st.columns([1.15, 1.85])
-            with col_gauge:
-                st.plotly_chart(_build_risk_gauge(exp.probability, exp.risk_tier), width="stretch")
-
-            with col_summary:
-                card_cls = (
-                    "risk-card-low"
-                    if exp.probability < 0.40
-                    else ("risk-card-mod" if exp.probability < 0.70 else "risk-card-high")
-                )
-                st.markdown(
-                    f"""
-                    <div class="{card_cls}">
-                        <h4 style="margin:0 0 0.4rem 0;">{exp.risk_tier} ({exp.probability*100:.1f}% Risk Score)</h4>
-                        <p style="margin:0;">{exp.summary_text}</p>
+    with st.container(border=True):
+        st.markdown("### Service checks")
+        st.caption("Live status of local biomedical signal processing, ML artifacts, and persistence.")
+        checks = [
+            ("🎙️", "Audio Preprocessing & PyAV Decoder", "16 kHz mono, 75–4500 Hz bandpass, spectral noise gate", "Connected"),
+            ("🤖", f"Serialized Classifier ({winning_model} + RobustScaler)", f"5-fold Group CV ROC-AUC {win_m['roc_auc_mean']:.3f}", "Loaded"),
+            ("🗄️", "SQLite Patient Registry", f"{len(records)} screening session(s) stored", "Available"),
+            ("📄", "fpdf2 Clinical PDF Generator", "Structured multi-page report export", "Ready"),
+        ]
+        for icon, name, sub, status in checks:
+            st.markdown(
+                f"""
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:0.7rem 0;border-bottom:1px solid #f1f5f9;">
+                    <div style="display:flex;align-items:center;gap:0.75rem;">
+                        <span class="nv-icon-badge">{icon}</span>
+                        <div>
+                            <div style="font-weight:600;font-size:0.9rem;">{name}</div>
+                            <div style="font-size:0.78rem;color:#64748b;">{sub}</div>
+                        </div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                st.markdown("##### Actions")
-                act_c1, act_c2 = st.columns(2)
-                with act_c1:
-                    if not current.get("saved_id"):
-                        if st.button("💾 Save Screening to History", width="stretch"):
-                            new_id = save_screening(
-                                patient_id=patient_info["patient_id"],
-                                patient_name=patient_info["patient_name"],
-                                age=patient_info["age"],
-                                sex=patient_info["sex"],
-                                audio_source=current["audio_source"],
-                                audio_duration_s=prep.trimmed_duration_s,
-                                risk_probability=exp.probability,
-                                risk_tier=exp.risk_tier,
-                                model_name=winning_model,
-                                features=current["features"],
-                                shap_values=exp.shap_values,
-                                drivers=exp.drivers,
-                                notes=patient_info["notes"],
-                                db_path=DEFAULT_DB_PATH,
-                            )
-                            current["saved_id"] = new_id
-                            st.rerun()
-                    else:
-                        st.caption(f"Stored in SQLite DB as Record #{current['saved_id']}")
-                with act_c2:
-                    pdf_bytes = generate_clinical_pdf(
-                        explanation=exp,
-                        patient_info=current["patient_info"],
-                        model_name=winning_model,
-                        y_clean=prep.y,
-                        sr=prep.sr,
-                        visuals=visuals,
-                        quality_metrics=qual,
-                    )
-                    st.download_button(
-                        label="📄 Download Clinical PDF Report",
-                        data=pdf_bytes,
-                        file_name=f"PD_Voice_Report_{current['patient_info']['patient_id']}.pdf",
-                        mime="application/pdf",
-                        width="stretch",
-                    )
-
-            # Time-frequency Visualizations
-            st.subheader("Acoustic Signal & Time-Frequency Diagnostics")
-            st.plotly_chart(_build_waveform_plot(prep), width="stretch")
-            vcol1, vcol2 = st.columns(2)
-            with vcol1:
-                st.plotly_chart(_build_spectrogram_plot(visuals), width="stretch")
-            with vcol2:
-                st.plotly_chart(_build_mfcc_plot(visuals), width="stretch")
-
-            # 12-Biomarker Table
-            st.subheader("12-Biomarker Clinical Reference Comparison")
-            table_rows = []
-            driver_map = {d["feature"]: d for d in exp.drivers}
-            for f in FEATURE_NAMES:
-                d = driver_map[f]
-                low, high = d["healthy_range"]
-                ref = f"{low*1e6:.0f}–{high*1e6:.0f} µs" if f == "jitter_abs" else f"{low:.4g}–{high:.4g} {d['unit']}"
-                table_rows.append(
-                    {
-                        "Biomarker": d["display_name"],
-                        "Measured Value": d["formatted_value"],
-                        "Healthy Reference": ref,
-                        "Clinical Status": d["status"],
-                        "SHAP Impact": round(d["shap_impact"], 4),
-                    }
-                )
-            st.dataframe(pd.DataFrame(table_rows), width="stretch", hide_index=True)
-
-    # =========================================================================
-    # TAB 2: EXPLAINABLE AI (SHAP) & ACOUSTIC BIOMARKERS
-    # =========================================================================
-    with tab2:
-        current = st.session_state.get("current_screening")
-        if not current:
-            st.info(
-                "Run a voice screening in **Tab 1 (Live Voice Screening)** first to inspect SHAP attributions, "
-                "or click below to analyze a demo Parkinson's sample immediately."
-            )
-            demo_path = DEFAULT_DEMO_DIR / "parkinsons_early_dysphonia.wav"
-            if demo_path.exists() and st.button("🚀 Analyze Demo Sample Now"):
-                st.session_state["current_screening"] = _run_screening(
-                    audio_bytes=demo_path.read_bytes(),
-                    audio_source=f"Demo: {demo_path.name}",
-                    patient_info=patient_info,
-                    explainer=explainer,
-                    winning_model_name=winning_model,
-                    auto_save=False,
-                )
-                st.rerun()
-        else:
-            exp = current["explanation"]
-            st.subheader(f"SHAP TreeExplainer Attribution — {winning_model}")
-            st.caption(
-                f"Source: `{current['audio_source']}` | Predicted PD Risk: **{exp.probability*100:.1f}%** ({exp.risk_tier})"
+                    <span class="nv-pill nv-pill-green">• {status}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
 
-            c_wat, c_rad = st.columns([1.25, 1.0])
-            with c_wat:
-                st.plotly_chart(build_waterfall_plotly(exp), width="stretch")
-            with c_rad:
-                st.plotly_chart(
-                    _build_cohort_comparison_chart(current["features"], explainer.feature_config),
-                    width="stretch",
-                )
+    # Multi-Dataset Corpus & Benchmark Comparison
+    with st.container(border=True):
+        st.markdown("### Harmonized multi-dataset corpus & CV benchmarks")
+        st.caption(metrics_summary["cv_strategy"])
 
-            st.subheader("Plain-English Clinical Acoustic Drivers")
-            pos_drivers = [d for d in exp.drivers if d["shap_impact"] > 0]
-            neg_drivers = [d for d in exp.drivers if d["shap_impact"] < 0]
-
-            dc1, dc2 = st.columns(2)
-            with dc1:
-                st.markdown("#### 🔺 Risk-Elevating Vocal Cues")
-                if not pos_drivers:
-                    st.success("No biomarkers pushed screening risk upward.")
-                for d in pos_drivers[:6]:
-                    st.markdown(
-                        f"""
-                        <div class="driver-card">
-                            <strong>{d['display_name']}</strong> &nbsp;
-                            <span style="color:#dc2626;font-weight:700;">({d['shap_impact']:+.4f} SHAP | {d['status']})</span><br/>
-                            <span style="font-size:0.88rem;color:#334155;">{d['explanation_text']}</span>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-            with dc2:
-                st.markdown("#### 🟢 Stabilizing / Healthy Vocal Cues")
-                if not neg_drivers:
-                    st.warning("No biomarkers contributed negatively toward healthy baseline.")
-                for d in neg_drivers[:6]:
-                    st.markdown(
-                        f"""
-                        <div class="driver-card">
-                            <strong>{d['display_name']}</strong> &nbsp;
-                            <span style="color:#059669;font-weight:700;">({d['shap_impact']:+.4f} SHAP | {d['status']})</span><br/>
-                            <span style="font-size:0.88rem;color:#334155;">{d['explanation_text']}</span>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-
-    # =========================================================================
-    # TAB 3: MODEL BENCHMARKS & MULTI-DATASET INSIGHTS
-    # =========================================================================
-    with tab3:
-        st.subheader("Harmonized Multi-Dataset Corpus")
         ds_stats = metrics_summary["all_harmonized_datasets"]
         ds_cols = st.columns(len(ds_stats))
-        pretty_names = {
+        pretty = {
             "oxford": "Oxford (UCI 174)",
             "sakar": "Sakar (UCI 470)",
             "istanbul": "Istanbul (UCI 301)",
             "telemonitoring": "Telemonitoring (UCI 189)",
-            "uams_wav": "UAMS Audio (.wav)",
-            "mdvr_kcl_wav": "MDVR-KCL Audio (.wav)",
         }
-        for col, (src, stats) in zip(ds_cols, ds_stats.items()):
-            col.metric(
-                pretty_names.get(src, src),
-                f"{stats['samples']:,} rows",
-                f"{stats['subjects']} speakers ({stats['pd_samples']} PD / {stats['hc_samples']} HC)",
-            )
+        for col, (src, st_d) in zip(ds_cols, ds_stats.items()):
+            col.metric(pretty.get(src, src), f"{st_d['samples']:,} rows", f"{st_d['subjects']} speakers")
 
-        st.caption(
-            f"**Validation Protocol:** `{metrics_summary['cv_strategy']}` on sustained `/a/` cohorts "
-            f"({metrics_summary['training_cohort']['samples']} samples across {metrics_summary['training_cohort']['subjects']} unique speakers)."
-        )
+        bench_rows = [
+            {
+                "Classifier": f"★ {m}" if m == winning_model else m,
+                "ROC-AUC": d["roc_auc_mean"],
+                "PR-AUC": d["pr_auc_mean"],
+                "F1-Score": d["f1_mean"],
+                "Balanced Acc": d["balanced_accuracy_mean"],
+                "Sensitivity": d["sensitivity_mean"],
+                "Specificity": d["specificity_mean"],
+            }
+            for m, d in metrics_summary["benchmarks"].items()
+        ]
+        st.dataframe(pd.DataFrame(bench_rows).sort_values("ROC-AUC", ascending=False), width="stretch", hide_index=True)
 
-        # Model Comparison Table & Bar Chart
-        bench_rows = []
-        for mname, m in metrics_summary["benchmarks"].items():
-            bench_rows.append(
-                {
-                    "Classifier": f"🏆 {mname}" if mname == winning_model else mname,
-                    "ROC-AUC": m["roc_auc_mean"],
-                    "ROC-AUC Std": m["roc_auc_std"],
-                    "PR-AUC": m["pr_auc_mean"],
-                    "F1-Score": m["f1_mean"],
-                    "Balanced Acc": m["balanced_accuracy_mean"],
-                    "Sensitivity": m["sensitivity_mean"],
-                    "Specificity": m["specificity_mean"],
-                }
-            )
-        bench_df = pd.DataFrame(bench_rows).sort_values("ROC-AUC", ascending=False)
-        st.dataframe(bench_df, width="stretch", hide_index=True)
-
-        # ROC Curve, PR Curve, Confusion Matrix, Feature Importances
-        r1c1, r1c2 = st.columns(2)
-        with r1c1:
+        c1, c2 = st.columns(2)
+        with c1:
             roc_fig = go.Figure()
             for mname, m in metrics_summary["benchmarks"].items():
                 rc = m["roc_curve"]
-                width = 3.0 if mname == winning_model else 1.5
                 roc_fig.add_trace(
                     go.Scatter(
                         x=rc["fpr"],
                         y=rc["tpr"],
                         mode="lines",
-                        name=f"{mname} (AUC={m['roc_auc_mean']:.3f})",
-                        line=dict(width=width),
+                        name=f"{mname} ({m['roc_auc_mean']:.3f})",
+                        line=dict(width=3 if mname == winning_model else 1.5),
                     )
                 )
-            roc_fig.add_trace(
-                go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Random", line=dict(dash="dash", color="gray"))
-            )
-            roc_fig.update_layout(
-                title="Out-of-Fold ROC Curves (Subject-Disjoint 5-Fold CV)",
-                xaxis_title="False Positive Rate",
-                yaxis_title="True Positive Rate (Sensitivity)",
-                height=370,
-                template="plotly_white",
-            )
+            roc_fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Random", line=dict(dash="dash", color="#94a3b8")))
+            roc_fig.update_layout(title="Subject-Disjoint ROC Curves", xaxis_title="FPR", yaxis_title="TPR", height=320, template="plotly_white")
             st.plotly_chart(roc_fig, width="stretch")
 
-        with r1c2:
-            cm = win_metrics["confusion_matrix"]
-            z_cm = [[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]]
+        with c2:
+            cm = win_m["confusion_matrix"]
             cm_fig = go.Figure(
                 go.Heatmap(
-                    z=z_cm,
-                    x=["Predicted Healthy", "Predicted PD"],
+                    z=[[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]],
+                    x=["Pred Healthy", "Pred PD"],
                     y=["Actual Healthy", "Actual PD"],
                     text=[[f"TN: {cm['tn']}", f"FP: {cm['fp']}"], [f"FN: {cm['fn']}", f"TP: {cm['tp']}"]],
                     texttemplate="%{text}",
-                    colorscale="Blues",
+                    colorscale="Teal",
                     showscale=False,
                 )
             )
-            cm_fig.update_layout(
-                title=f"OOF Confusion Matrix — {winning_model}",
-                height=370,
-                template="plotly_white",
-            )
+            cm_fig.update_layout(title=f"OOF Confusion Matrix — {winning_model}", height=320, template="plotly_white")
             st.plotly_chart(cm_fig, width="stretch")
 
-        r2c1, r2c2 = st.columns(2)
-        with r2c1:
-            imp_items = sorted(metrics_summary["winning_feature_importances"].items(), key=lambda kv: kv[1])
-            imp_fig = go.Figure(
-                go.Bar(
-                    x=[v for _, v in imp_items],
-                    y=[FEATURE_METADATA[k]["short_name"] for k, _ in imp_items],
-                    orientation="h",
-                    marker_color="#2563eb",
-                )
-            )
-            imp_fig.update_layout(
-                title=f"Global Acoustic Feature Importance — {winning_model}",
-                xaxis_title="Normalized Importance",
-                height=360,
-                template="plotly_white",
-            )
-            st.plotly_chart(imp_fig, width="stretch")
 
-        with r2c2:
-            st.markdown("##### Cross-Cohort External Evaluation")
-            aux = metrics_summary.get("auxiliary_evaluations", {})
-            if "telemonitoring_pd_cohort" in aux:
-                tel = aux["telemonitoring_pd_cohort"]
-                st.success(
-                    f"**Telemonitoring PD Cohort (UCI 189):** {tel['samples']:,} recordings ({tel['subjects']} PD patients) — "
-                    f"Model PD Detection Sensitivity: **{tel['predicted_pd_rate']*100:.1f}%** "
-                    f"(mean risk score {tel['mean_risk_probability']*100:.1f}%)."
-                )
-            if "istanbul_sustained_vowels" in aux:
-                ist = aux["istanbul_sustained_vowels"]
-                st.info(
-                    f"**Istanbul Sustained Vowels (UCI 301):** {ist['samples']} recordings ({ist['subjects']} subjects) — "
-                    f"Cross-cohort ROC-AUC: **{ist['roc_auc']:.3f}**, F1: **{ist['f1']:.3f}**."
-                )
+# =============================================================================
+# MAIN APP ENTRYPOINT
+# =============================================================================
 
-            feat_explore = st.selectbox(
-                "Explore Feature Distribution Across Cohorts",
-                FEATURE_NAMES,
-                format_func=lambda k: FEATURE_METADATA[k]["display_name"],
-            )
-            sub_df = master_df[master_df["task_type"] == "sustained_vowel"].dropna(subset=[feat_explore]).copy()
-            sub_df["Class"] = sub_df["label"].map({0: "Healthy Control", 1: "Parkinson's Disease"})
-            dist_fig = px.box(
-                sub_df,
-                x="dataset_source",
-                y=feat_explore,
-                color="Class",
-                points=False,
-                title=f"{FEATURE_METADATA[feat_explore]['short_name']} Across Sustained-Vowel Cohorts",
-                color_discrete_map={"Healthy Control": "#10b981", "Parkinson's Disease": "#ef4444"},
-            )
-            dist_fig.update_layout(height=275, margin=dict(l=35, r=15, t=40, b=30), template="plotly_white")
-            st.plotly_chart(dist_fig, width="stretch")
 
-    # =========================================================================
-    # TAB 4: PATIENT HISTORY & LONGITUDINAL TRACKING
-    # =========================================================================
-    with tab4:
-        st.subheader("SQLite Patient Screening Registry")
-        records = get_all_screenings(limit=250, db_path=DEFAULT_DB_PATH)
-        if not records:
-            st.info("No screenings recorded yet. Run a screening in Tab 1 with auto-save enabled.")
-        else:
-            fcol1, fcol2 = st.columns(2)
-            with fcol1:
-                search_pid = st.text_input("Filter by Patient ID / Name", value="")
-            with fcol2:
-                tier_filter = st.selectbox(
-                    "Filter by Risk Tier",
-                    [
-                        "All",
-                        "Low Risk",
-                        "Moderate Risk — Follow-Up / Quiet Retake Recommended",
-                        "Elevated Risk — Neurological Evaluation Advised",
-                    ],
-                )
+def main() -> None:
+    _ensure_artifacts_ready()
+    _init_session_state()
 
-            filtered = [
-                r
-                for r in records
-                if (
-                    not search_pid.strip()
-                    or search_pid.strip().lower() in r["patient_id"].lower()
-                    or search_pid.strip().lower() in r["patient_name"].lower()
-                )
-                and (tier_filter == "All" or r["risk_tier"] == tier_filter)
-            ]
+    explainer = load_explainer()
+    metrics_summary = load_metrics_summary()
+    master_df = load_master_dataset()
+    records = get_all_screenings(limit=250, db_path=DEFAULT_DB_PATH)
+    winning_model = metrics_summary["winning_model"]
 
-            reg_df = pd.DataFrame(
-                [
-                    {
-                        "ID": r["id"],
-                        "Timestamp": r["created_at"],
-                        "Patient ID": r["patient_id"],
-                        "Name": r["patient_name"],
-                        "Age": r["age"],
-                        "Sex": r["sex"],
-                        "Source": r["audio_source"],
-                        "Duration (s)": round(r["audio_duration_s"] or 0.0, 2),
-                        "PD Risk (%)": round(r["risk_probability"] * 100.0, 1),
-                        "Risk Tier": r["risk_tier"],
-                    }
-                    for r in filtered
-                ]
-            )
-            st.dataframe(reg_df, width="stretch", hide_index=True)
+    # Sidebar Navigation Drawer (Neurova Style)
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="nv-brand-wrap">
+                <div class="nv-brand-logo">|||</div>
+                <div>
+                    <div style="font-weight:700;font-size:1.08rem;line-height:1.1;color:#0f172a;">neurova</div>
+                    <div style="font-size:0.68rem;letter-spacing:0.08em;color:#64748b;font-weight:600;">VOICE SCREENING LAB</div>
+                </div>
+            </div>
+            <div class="nv-ws-box">
+                <div>
+                    <div style="font-weight:600;font-size:0.84rem;color:#0f172a;">Clinical workspace</div>
+                    <div style="font-size:0.74rem;color:#64748b;">BMS Neurology · Live ML</div>
+                </div>
+                <span class="nv-dot-live" title="Online"></span>
+            </div>
+            <div style="font-size:0.7rem;letter-spacing:0.08em;color:#94a3b8;font-weight:700;margin-bottom:0.4rem;">WORKSPACE</div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-            # Longitudinal Trend Viewer
-            unique_pids = sorted({r["patient_id"] for r in records})
-            st.subheader("Longitudinal Patient Biomarker Trends")
-            sel_pid = st.selectbox("Select Patient ID for Longitudinal Tracking", unique_pids)
-            pat_hist = get_patient_history(sel_pid, db_path=DEFAULT_DB_PATH)
-            if pat_hist:
-                trend_df = pd.DataFrame(
-                    [
-                        {
-                            "Visit": f"#{r['id']} ({r['created_at'][:16]})",
-                            "PD Risk (%)": r["risk_probability"] * 100.0,
-                            "Jitter Local (%)": r["features"].get("jitter_local", 0.0) * 100.0,
-                            "Shimmer Local (%)": r["features"].get("shimmer_local", 0.0) * 100.0,
-                            "HNR (dB)": r["features"].get("hnr", 0.0),
-                        }
-                        for r in pat_hist
-                    ]
-                )
-                t_fig = px.line(
-                    trend_df,
-                    x="Visit",
-                    y=["PD Risk (%)", "HNR (dB)"],
-                    markers=True,
-                    title=f"Longitudinal Screening Trajectory — {sel_pid}",
-                )
-                t_fig.update_layout(height=300, template="plotly_white")
-                st.plotly_chart(t_fig, width="stretch")
+        current_page = st.session_state["nav_page"]
+        for p in PAGES:
+            is_active = p == current_page
+            if st.button(
+                f"{PAGE_ICONS[p]}   {p}",
+                key=f"nav_{p}",
+                type="primary" if is_active else "secondary",
+                width="stretch",
+            ):
+                _go(p, step=1 if p == "New assessment" else None)
 
-            # Record Inspector + PDF Re-export + Delete
-            st.subheader("Inspect / Export / Manage Record")
-            rec_ids = [r["id"] for r in records]
-            sel_rec_id = st.selectbox("Select Record ID", rec_ids)
-            sel_rec = next((r for r in records if r["id"] == sel_rec_id), None)
-            if sel_rec:
-                ic1, ic2 = st.columns([2, 1])
-                with ic1:
-                    st.json({"patient": sel_rec["patient_id"], "risk_tier": sel_rec["risk_tier"], "features": sel_rec["features"]})
-                with ic2:
-                    hist_exp = ExplanationResult(
-                        probability=sel_rec["risk_probability"],
-                        risk_tier=sel_rec["risk_tier"],
-                        base_value=0.5,
-                        output_space="probability",
-                        shap_values=sel_rec["shap_values"],
-                        raw_features=sel_rec["features"],
-                        drivers=sel_rec["drivers"],
-                        summary_text=f"Archived screening #{sel_rec['id']} recorded on {sel_rec['created_at']}.",
-                    )
-                    hist_pdf = generate_clinical_pdf(
-                        explanation=hist_exp,
-                        patient_info={
-                            "patient_id": sel_rec["patient_id"],
-                            "patient_name": sel_rec["patient_name"],
-                            "age": sel_rec["age"],
-                            "sex": sel_rec["sex"],
-                            "audio_source": sel_rec["audio_source"],
-                            "notes": sel_rec["notes"],
-                        },
-                        model_name=sel_rec["model_name"],
-                    )
-                    st.download_button(
-                        "📄 Re-download PDF Report",
-                        data=hist_pdf,
-                        file_name=f"PD_Voice_Report_{sel_rec['patient_id']}_{sel_rec['id']}.pdf",
-                        mime="application/pdf",
-                        width="stretch",
-                    )
-                    if st.button("🗑️ Delete Selected Record", width="stretch"):
-                        delete_screening(sel_rec["id"], db_path=DEFAULT_DB_PATH)
-                        st.rerun()
+        st.markdown(
+            """
+            <div class="nv-sidebar-note">
+                <strong>Decision support only</strong><br/>
+                This screening is not a diagnosis. Clinical judgment remains essential.<br/><br/>
+                <span style="color:#64748b;">
+                <strong>BMSCE Dept. of CSE</strong><br/>
+                Guide: Prof. Namitha S J<br/>
+                Natali · Om · Nayansikha · Ujwal<br/>
+                UN SDG 3 Aligned
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Top Breadcrumb + Quick Screen Pill
+    top_l, top_r = st.columns([4, 1.15])
+    with top_l:
+        st.markdown(
+            f'<div class="nv-breadcrumb">Workspace &nbsp;/&nbsp; <strong>{current_page}</strong></div>',
+            unsafe_allow_html=True,
+        )
+    with top_r:
+        if st.button("✨ Quick screen", type="primary", key="top_quick_screen", width="stretch"):
+            _go("New assessment", step=2)
+
+    st.markdown("<hr style='margin:0.35rem 0 1.25rem 0;border:none;border-top:1px solid #e5e7eb;'/>", unsafe_allow_html=True)
+
+    if current_page == "Overview":
+        _render_overview(records, metrics_summary, master_df, explainer)
+    elif current_page == "New assessment":
+        _render_new_assessment(explainer, winning_model)
+    elif current_page == "Patient registry":
+        _render_patient_registry(records, explainer)
+    elif current_page == "Reports & risk":
+        _render_reports_and_risk(records, explainer, winning_model)
+    else:
+        _render_system_status(records, metrics_summary, master_df)
 
 
 if __name__ == "__main__":

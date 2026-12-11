@@ -170,14 +170,17 @@ def generate_clinical_pdf(
     pdf.cell(95, 6, f"Audio Source: {source}", border=1, fill=True, new_x="LMARGIN", new_y="NEXT")
 
     if quality_metrics:
-        dur = quality_metrics.get("trimmed_duration_s", 0.0)
-        snr = quality_metrics.get("snr_estimate_db", 0.0)
-        rms = quality_metrics.get("rms_db", 0.0)
+        dur = quality_metrics.get("trimmed_duration_s")
+        snr = quality_metrics.get("snr_estimate_db")
+        rms = quality_metrics.get("rms_db")
+        dur_str = f"{float(dur):.2f}s" if dur is not None else "N/A"
+        snr_str = f"{float(snr):.1f} dB" if snr is not None else "N/A (archived)"
+        rms_str = f"{float(rms):.1f} dB" if rms is not None else "N/A"
         pdf.cell(
             190,
             6,
             _ascii_safe(
-                f"Signal Quality: Voiced Duration={dur:.2f}s | Est. SNR={snr:.1f} dB | RMS={rms:.1f} dB | Model={model_name}"
+                f"Signal Quality: Voiced Duration={dur_str} | Est. SNR={snr_str} | RMS={rms_str} | Model={model_name}"
             ),
             border=1,
             fill=True,
