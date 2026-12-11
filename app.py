@@ -60,16 +60,33 @@ PAGES = [
 ]
 
 PAGE_ICONS = {
-    "Overview": "▦",
-    "New assessment": "📋",
-    "Patient registry": "👥",
-    "Reports & risk": "📄",
-    "System status": "☍",
+    "Overview": ":material/grid_view:",
+    "New assessment": ":material/assignment:",
+    "Patient registry": ":material/group:",
+    "Reports & risk": ":material/description:",
+    "System status": ":material/hub:",
+}
+
+_SVG = {
+    "logo_bars": '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    "heart_pulse": '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f5c54" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg>',
+    "users": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    "trending": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+    "activity": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+    "clock": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    "stethoscope": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>',
+    "calendar": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+    "mic": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>',
+    "check_circle": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    "wifi": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>',
+    "cpu": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>',
+    "database": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>',
+    "file_text": '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
 }
 
 st.set_page_config(
     page_title="neurova | Parkinson's Voice Screening Lab",
-    page_icon="🩺",
+    page_icon=":material/ecg_heart:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -91,6 +108,35 @@ st.markdown(
     section[data-testid="stSidebar"] {
         background-color: #ffffff;
         border-right: 1px solid #e5e7eb;
+    }
+
+    /* Sidebar nav buttons styled like clean Lucide drawer pills */
+    section[data-testid="stSidebar"] .stButton > button {
+        justify-content: flex-start !important;
+        text-align: left !important;
+        padding: 0.52rem 0.85rem !important;
+        border-radius: 10px !important;
+        font-size: 0.9rem !important;
+        box-shadow: none !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+        background-color: #e8f3f1 !important;
+        color: #0f5c54 !important;
+        border: 1px solid #e8f3f1 !important;
+        font-weight: 600 !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button[kind="primary"]:hover {
+        background-color: #dceee9 !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button[kind="secondary"] {
+        background-color: transparent !important;
+        color: #64748b !important;
+        border: 1px solid transparent !important;
+        font-weight: 500 !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover {
+        background-color: #f8fafb !important;
+        color: #0f172a !important;
     }
 
     /* Hide default Streamlit footer & header decoration while preserving sidebar toggle */
@@ -813,7 +859,7 @@ def _render_overview(
         unsafe_allow_html=True,
     )
 
-    if st.button("📋  New assessment  →", type="primary", width="stretch", key="ov_new_btn"):
+    if st.button("New assessment", icon=":material/assignment:", type="primary", width="stretch", key="ov_new_btn"):
         _go("New assessment", step=1)
 
     flagged = [r for r in records if r["risk_probability"] >= 0.40]
@@ -866,7 +912,7 @@ def _render_overview(
             f"""
             <div class="nv-kpi-card">
                 <div class="nv-kpi-top">
-                    <span class="nv-icon-badge">👥</span>
+                    <span class="nv-icon-badge">{_SVG["users"]}</span>
                     <span class="nv-pill nv-pill-green">↗ {metrics_summary['training_cohort']['subjects']} cohort speakers</span>
                 </div>
                 <div class="nv-kpi-label">Screened patients</div>
@@ -881,7 +927,7 @@ def _render_overview(
             f"""
             <div class="nv-kpi-card">
                 <div class="nv-kpi-top">
-                    <span class="nv-icon-badge">📈</span>
+                    <span class="nv-icon-badge">{_SVG["trending"]}</span>
                     <span class="nv-pill nv-pill-slate">{winning_model}</span>
                 </div>
                 <div class="nv-kpi-label">5-Fold Group CV ROC-AUC</div>
@@ -898,7 +944,7 @@ def _render_overview(
             f"""
             <div class="nv-kpi-card">
                 <div class="nv-kpi-top">
-                    <span class="nv-icon-badge">〰️</span>
+                    <span class="nv-icon-badge">{_SVG["activity"]}</span>
                     <span class="nv-pill {hnr_pill}">• {hnr_status}</span>
                 </div>
                 <div class="nv-kpi-label">Mean harmonic clarity (HNR)</div>
@@ -915,7 +961,7 @@ def _render_overview(
             f"""
             <div class="nv-kpi-card">
                 <div class="nv-kpi-top">
-                    <span class="nv-icon-badge nv-icon-badge-amber">⏱</span>
+                    <span class="nv-icon-badge nv-icon-badge-amber">{_SVG["clock"]}</span>
                     <span class="nv-pill {flag_pill}">{flag_txt}</span>
                 </div>
                 <div class="nv-kpi-label">Completed assessments</div>
@@ -1023,7 +1069,11 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
 
             input_mode = st.radio(
                 "Capture method",
-                ["🧪 Sample Demo Audio (.wav)", "🎙️ Live Microphone Recording", "📁 Upload Audio File"],
+                [
+                    ":material/science: Sample Demo Audio (.wav)",
+                    ":material/mic: Live Microphone Recording",
+                    ":material/upload_file: Upload Audio File",
+                ],
                 horizontal=True,
                 key="capture_method",
             )
@@ -1032,13 +1082,13 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
             audio_source_label: str = ""
             audio_mime: str = "audio/wav"
 
-            if input_mode == "🎙️ Live Microphone Recording":
+            if input_mode == ":material/mic: Live Microphone Recording":
                 mic_audio = st.audio_input("Record sustained /a/ vowel (3–5 seconds)")
                 if mic_audio is not None:
                     audio_bytes = mic_audio.getvalue()
                     audio_source_label = "Live Microphone"
                     audio_mime = getattr(mic_audio, "type", None) or "audio/wav"
-            elif input_mode == "📁 Upload Audio File":
+            elif input_mode == ":material/upload_file: Upload Audio File":
                 uploaded = st.file_uploader(
                     "Upload voice recording (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
                     type=["wav", "mp3", "m4a", "aac", "flac", "ogg", "webm"],
@@ -1068,7 +1118,8 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
                     st.rerun()
             with c_run:
                 run_clicked = st.button(
-                    "🔬 Run Voice Screening  →",
+                    "Run Voice Screening",
+                    icon=":material/biotech:",
                     type="primary",
                     key="step2_run",
                     width="stretch",
@@ -1101,7 +1152,7 @@ def _render_patient_registry(records: List[Dict[str, Any]], explainer: VoiceScre
         unsafe_allow_html=True,
     )
 
-    if st.button("📋  New assessment", type="primary", width="stretch", key="reg_new_btn"):
+    if st.button("New assessment", icon=":material/assignment:", type="primary", width="stretch", key="reg_new_btn"):
         _go("New assessment", step=1)
 
     c_search, c_filt = st.columns([2.2, 1.0])
@@ -1148,7 +1199,7 @@ def _render_patient_registry(records: List[Dict[str, Any]], explainer: VoiceScre
                 if row[6].button("Open profile →", key=f"reg_open_{r['id']}"):
                     _load_record_into_session(r, explainer)
                     _go("Reports & risk")
-                if row[7].button("🗑", key=f"reg_del_{r['id']}", help="Delete record"):
+                if row[7].button("", icon=":material/delete:", key=f"reg_del_{r['id']}", help="Delete record"):
                     delete_screening(r["id"], db_path=DEFAULT_DB_PATH)
                     st.rerun()
 
@@ -1191,7 +1242,7 @@ def _render_reports_and_risk(
         st.markdown('<h1 class="nv-h1">A clear next step, not a conclusion</h1>', unsafe_allow_html=True)
         st.info("No screening result selected yet. Start a **New assessment** or run a demo recording below.")
         demo_path = DEFAULT_DEMO_DIR / "healthy_male_control.wav"
-        if demo_path.exists() and st.button("🚀 Analyze Demo Voice Sample", type="primary"):
+        if demo_path.exists() and st.button("Analyze Demo Voice Sample", icon=":material/play_arrow:", type="primary"):
             st.session_state["current_screening"] = _run_screening(
                 audio_bytes=demo_path.read_bytes(),
                 audio_source=f"Demo: {demo_path.name}",
@@ -1228,25 +1279,26 @@ def _render_reports_and_risk(
     btn_c1, btn_c2, _ = st.columns([1.2, 1.2, 3.0])
     with btn_c1:
         st.download_button(
-            label="⬇ Download PDF",
+            label="Download PDF",
+            icon=":material/download:",
             data=pdf_bytes,
             file_name=f"PD_Voice_Report_{pinfo['patient_id']}.pdf",
             mime="application/pdf",
             width="stretch",
         )
     with btn_c2:
-        if st.button("📋 New screening", width="stretch", key="rep_new"):
+        if st.button("New screening", icon=":material/assignment:", width="stretch", key="rep_new"):
             _go("New assessment", step=1)
 
     st.caption(
-        f"✓ Completed {current.get('created_at', 'just now')}   ·   "
-        f"✓ Praat + {winning_model} ML   ·   "
-        f"✓ Source: {current['audio_source']}"
+        f":material/check_circle: Completed {current.get('created_at', 'just now')}   ·   "
+        f":material/verified_user: Praat + {winning_model} ML   ·   "
+        f":material/mic: Source: {current['audio_source']}"
     )
 
     if qual.get("quality_warnings"):
         for w in qual["quality_warnings"]:
-            st.warning(w, icon="⚠️")
+            st.warning(w, icon=":material/warning:")
 
     # Composite Screening Score Card
     score_100 = int(round(exp.probability * 100.0))
@@ -1311,7 +1363,13 @@ def _render_reports_and_risk(
             )
 
     # Deep Dive Tabs: SHAP Explainability, Biomarker Table, Audio Waveforms
-    t_shap, t_bio, t_sig = st.tabs(["🧠 SHAP Attribution & Drivers", "📋 12-Biomarker Reference Table", "〰️ Audio Waveforms & Spectrogram"])
+    t_shap, t_bio, t_sig = st.tabs(
+        [
+            ":material/psychology: SHAP Attribution & Drivers",
+            ":material/table_chart: 12-Biomarker Reference Table",
+            ":material/graphic_eq: Audio Waveforms & Spectrogram",
+        ]
+    )
     with t_shap:
         st.plotly_chart(build_waterfall_plotly(exp), width="stretch")
         dc1, dc2 = st.columns(2)
@@ -1365,20 +1423,20 @@ def _render_reports_and_risk(
         st.markdown("### Bring this into the conversation")
         if exp.probability >= 0.70:
             steps = [
-                ("🩺", "Discuss with a neurologist", "Consider a full clinical movement examination (MDS-UPDRS III) and follow-up diagnostics."),
-                ("〰️", "Repeat in a quiet environment", "Verify whether background noise or vocal fatigue affected sustained phonation clarity."),
-                ("📅", "Track pattern longitudinally", "Log repeat voice samples over 4–6 weeks to monitor biomarker consistency."),
+                (_SVG["stethoscope"], "Discuss with a neurologist", "Consider a full clinical movement examination (MDS-UPDRS III) and follow-up diagnostics."),
+                (_SVG["activity"], "Repeat in a quiet environment", "Verify whether background noise or vocal fatigue affected sustained phonation clarity."),
+                (_SVG["calendar"], "Track pattern longitudinally", "Log repeat voice samples over 4–6 weeks to monitor biomarker consistency."),
             ]
         elif exp.probability >= 0.40:
             steps = [
-                ("🎙️", "Repeat in a quiet room (WAV / Live Mic)", "Moderate scores can reflect room noise or lossy MP3 compression rather than vocal pathology."),
-                ("〰️", "Track the pattern over time", "Repeat a steady 4-second /a/ vowel sample in 2–4 weeks to establish a personal baseline."),
-                ("🩺", "Consult a clinician if motor symptoms exist", "Share this report with a physician if tremor, rigidity, or bradykinesia are present."),
+                (_SVG["mic"], "Repeat in a quiet room (WAV / Live Mic)", "Moderate scores can reflect room noise or lossy MP3 compression rather than vocal pathology."),
+                (_SVG["activity"], "Track the pattern over time", "Repeat a steady 4-second /a/ vowel sample in 2–4 weeks to establish a personal baseline."),
+                (_SVG["stethoscope"], "Consult a clinician if motor symptoms exist", "Share this report with a physician if tremor, rigidity, or bradykinesia are present."),
             ]
         else:
             steps = [
-                ("✅", "Acoustic biomarkers within low-risk range", "Vocal perturbation and harmonic clarity markers align with healthy sustained-vowel baselines."),
-                ("📅", "Routine baseline tracking", "Save this session to track vocal stability over future checkups."),
+                (_SVG["check_circle"], "Acoustic biomarkers within low-risk range", "Vocal perturbation and harmonic clarity markers align with healthy sustained-vowel baselines."),
+                (_SVG["calendar"], "Routine baseline tracking", "Save this session to track vocal stability over future checkups."),
             ]
         for icon, title, desc in steps:
             st.markdown(
@@ -1413,7 +1471,7 @@ def _render_system_status(
     st.markdown('<div class="nv-eyebrow">SYSTEM & BENCHMARKS</div>', unsafe_allow_html=True)
     st.markdown('<h1 class="nv-h1">System status & model validation</h1>', unsafe_allow_html=True)
 
-    if st.button("🔄  Run connectivity & pipeline check", type="primary", width="stretch", key="sys_chk_btn"):
+    if st.button("Run connectivity & pipeline check", icon=":material/refresh:", type="primary", width="stretch", key="sys_chk_btn"):
         st.cache_data.clear()
         st.cache_resource.clear()
         st.rerun()
@@ -1425,7 +1483,7 @@ def _render_system_status(
         f"""
         <div class="nv-banner">
             <div style="display:flex;align-items:center;gap:0.85rem;">
-                <span class="nv-icon-badge">📶</span>
+                <span class="nv-icon-badge">{_SVG["wifi"]}</span>
                 <div>
                     <div class="nv-eyebrow" style="margin:0;">ML PIPELINE · CONNECTED</div>
                     <p class="nv-banner-title">Your workspace is ready for screening.</p>
@@ -1442,10 +1500,10 @@ def _render_system_status(
         st.markdown("### Service checks")
         st.caption("Live status of local biomedical signal processing, ML artifacts, and persistence.")
         checks = [
-            ("🎙️", "Audio Preprocessing & PyAV Decoder", "16 kHz mono, 75–4500 Hz bandpass, spectral noise gate", "Connected"),
-            ("🤖", f"Serialized Classifier ({winning_model} + RobustScaler)", f"5-fold Group CV ROC-AUC {win_m['roc_auc_mean']:.3f}", "Loaded"),
-            ("🗄️", "SQLite Patient Registry", f"{len(records)} screening session(s) stored", "Available"),
-            ("📄", "fpdf2 Clinical PDF Generator", "Structured multi-page report export", "Ready"),
+            (_SVG["mic"], "Audio Preprocessing & PyAV Decoder", "16 kHz mono, 75–4500 Hz bandpass, spectral noise gate", "Connected"),
+            (_SVG["cpu"], f"Serialized Classifier ({winning_model} + RobustScaler)", f"5-fold Group CV ROC-AUC {win_m['roc_auc_mean']:.3f}", "Loaded"),
+            (_SVG["database"], "SQLite Patient Registry", f"{len(records)} screening session(s) stored", "Available"),
+            (_SVG["file_text"], "fpdf2 Clinical PDF Generator", "Structured multi-page report export", "Ready"),
         ]
         for icon, name, sub, status in checks:
             st.markdown(
@@ -1547,18 +1605,21 @@ def main() -> None:
     # Sidebar Navigation Drawer (Neurova Style)
     with st.sidebar:
         st.markdown(
-            """
+            f"""
             <div class="nv-brand-wrap">
-                <div class="nv-brand-logo">|||</div>
+                <div class="nv-brand-logo">{_SVG["logo_bars"]}</div>
                 <div>
                     <div style="font-weight:700;font-size:1.08rem;line-height:1.1;color:#0f172a;">neurova</div>
                     <div style="font-size:0.68rem;letter-spacing:0.08em;color:#64748b;font-weight:600;">VOICE SCREENING LAB</div>
                 </div>
             </div>
             <div class="nv-ws-box">
-                <div>
-                    <div style="font-weight:600;font-size:0.84rem;color:#0f172a;">Clinical workspace</div>
-                    <div style="font-size:0.74rem;color:#64748b;">BMS Neurology · Live ML</div>
+                <div style="display:flex;align-items:center;gap:0.65rem;">
+                    <span class="nv-icon-badge" style="width:32px;height:32px;border-radius:8px;">{_SVG["heart_pulse"]}</span>
+                    <div>
+                        <div style="font-weight:600;font-size:0.84rem;color:#0f172a;">Clinical workspace</div>
+                        <div style="font-size:0.74rem;color:#64748b;">BMS Neurology · Live ML</div>
+                    </div>
                 </div>
                 <span class="nv-dot-live" title="Online"></span>
             </div>
@@ -1571,7 +1632,8 @@ def main() -> None:
         for p in PAGES:
             is_active = p == current_page
             if st.button(
-                f"{PAGE_ICONS[p]}   {p}",
+                p,
+                icon=PAGE_ICONS[p],
                 key=f"nav_{p}",
                 type="primary" if is_active else "secondary",
                 width="stretch",
@@ -1602,7 +1664,7 @@ def main() -> None:
             unsafe_allow_html=True,
         )
     with top_r:
-        if st.button("✨ Quick screen", type="primary", key="top_quick_screen", width="stretch"):
+        if st.button("Quick screen", icon=":material/auto_awesome:", type="primary", key="top_quick_screen", width="stretch"):
             _go("New assessment", step=2)
 
     st.markdown("<hr style='margin:0.35rem 0 1.25rem 0;border:none;border-top:1px solid #e5e7eb;'/>", unsafe_allow_html=True)
