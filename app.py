@@ -547,20 +547,43 @@ def _run_screening(
     explainer: VoiceScreeningExplainer,
     winning_model_name: str,
     auto_save: bool = True,
+    extra_trials: Optional[List[bytes]] = None,
 ) -> Dict[str, Any]:
     """Execute full preprocessing -> Praat/Librosa -> ML+SHAP -> SQLite persistence."""
-    prep = preprocess_audio(audio_bytes)
-    features = extract_praat_features(prep.y, sr=prep.sr)
+    trials = [audio_bytes] + list(extra_trials or [])
+    preps = [preprocess_audio(b) for b in trials]
+    feat_list = [extract_praat_features(p.y, sr=p.sr) for p in preps]
+
+    # Pick highest-SNR trial for waveform/spectrogram display; average features across multi-trial takes
+    best_idx = int(np.argmax([p.snr_estimate_db for p in preps]))
+    prep = preps[best_idx]
+    display_bytes = trials[best_idx]
+    features = (
+        {k: float(np.mean([f[k] for f in feat_list])) for k in feat_list[0]}
+        if len(feat_list) > 1
+        else feat_list[0]
+    )
     visuals = extract_librosa_visuals(prep.y, sr=prep.sr)
     explanation = explainer.predict_and_explain(features)
 
+    # When multiple trials are given, also reflect mean ensemble probability across individual trials
+    if len(feat_list) > 1:
+        trial_probs = [explainer.predict_and_explain(f).probability for f in feat_list]
+        mean_prob = float(np.mean(trial_probs))
+        explanation.probability = mean_prob
+        explanation.risk_tier = classify_risk_tier(
+            mean_prob,
+            low_max=float(explainer.thresholds.get("low_max", 0.40)),
+            moderate_max=float(explainer.thresholds.get("moderate_max", 0.70)),
+        )
+
     quality_dict = {
         "raw_duration_s": prep.raw_duration_s,
-        "trimmed_duration_s": prep.trimmed_duration_s,
+        "trimmed_duration_s": float(np.mean([p.trimmed_duration_s for p in preps])),
         "rms_db": prep.rms_db,
-        "snr_estimate_db": prep.snr_estimate_db,
+        "snr_estimate_db": float(np.mean([p.snr_estimate_db for p in preps])),
         "clipping_ratio": prep.clipping_ratio,
-        "quality_ok": prep.quality_ok,
+        "quality_ok": all(p.quality_ok for p in preps),
         "quality_warnings": prep.quality_warnings,
     }
 
@@ -589,7 +612,7 @@ def _run_screening(
         "visuals": visuals,
         "explanation": explanation,
         "quality": quality_dict,
-        "audio_bytes": audio_bytes,
+        "audio_bytes": display_bytes,
         "audio_source": audio_source,
         "patient_info": dict(patient_info, audio_source=audio_source),
         "saved_id": saved_id,
@@ -1079,6 +1102,7 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
             )
 
             audio_bytes: Optional[bytes] = None
+            extra_trials: List[bytes] = []
             audio_source_label: str = ""
             audio_mime: str = "audio/wav"
 
@@ -1089,14 +1113,22 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
                     audio_source_label = "Live Microphone"
                     audio_mime = getattr(mic_audio, "type", None) or "audio/wav"
             elif input_mode == ":material/upload_file: Upload Audio File":
-                uploaded = st.file_uploader(
-                    "Upload voice recording (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
+                uploaded_list = st.file_uploader(
+                    "Upload 1–3 sustained /a/ recordings (.wav, .mp3, .m4a, .flac, .ogg, .webm)",
                     type=["wav", "mp3", "m4a", "aac", "flac", "ogg", "webm"],
+                    accept_multiple_files=True,
                 )
-                if uploaded is not None:
-                    audio_bytes = uploaded.getvalue()
-                    audio_source_label = f"Upload: {uploaded.name}"
-                    audio_mime = uploaded.type or "audio/mpeg"
+                if uploaded_list:
+                    selected_uploads = uploaded_list[:3]
+                    audio_bytes = selected_uploads[0].getvalue()
+                    extra_trials = [f.getvalue() for f in selected_uploads[1:]]
+                    audio_mime = selected_uploads[0].type or "audio/mpeg"
+                    if len(selected_uploads) == 1:
+                        audio_source_label = f"Upload: {selected_uploads[0].name}"
+                    else:
+                        names = ", ".join(f.name for f in selected_uploads)
+                        audio_source_label = f"Multi-Trial ({len(selected_uploads)} takes): {names}"
+                        st.caption(f"Multi-trial screening enabled ({len(selected_uploads)} sustained /a/ takes averaged).")
             else:
                 demo_files = sorted(DEFAULT_DEMO_DIR.glob("*.wav"))
                 if demo_files:
@@ -1136,6 +1168,7 @@ def _render_new_assessment(explainer: VoiceScreeningExplainer, winning_model: st
                             explainer=explainer,
                             winning_model_name=winning_model,
                             auto_save=auto_save,
+                            extra_trials=extra_trials,
                         )
                         st.session_state["current_screening"] = result
                         st.session_state["assessment_step"] = 1
@@ -1499,9 +1532,10 @@ def _render_system_status(
     with st.container(border=True):
         st.markdown("### Service checks")
         st.caption("Live status of local biomedical signal processing, ML artifacts, and persistence.")
+        scaler_label = metrics_summary.get("scaler_name", "PowerTransformer")
         checks = [
-            (_SVG["mic"], "Audio Preprocessing & PyAV Decoder", "16 kHz mono, 75–4500 Hz bandpass, spectral noise gate", "Connected"),
-            (_SVG["cpu"], f"Serialized Classifier ({winning_model} + RobustScaler)", f"5-fold Group CV ROC-AUC {win_m['roc_auc_mean']:.3f}", "Loaded"),
+            (_SVG["mic"], "Audio Preprocessing & PyAV Decoder", "16 kHz mono, 75–4500 Hz bandpass, spectral noise gate, despiker", "Connected"),
+            (_SVG["cpu"], f"Serialized Classifier ({winning_model} + {scaler_label})", f"5-fold Group CV ROC-AUC {win_m['roc_auc_mean']:.3f} | Acc {win_m['accuracy_mean'] * 100:.1f}%", "Loaded"),
             (_SVG["database"], "SQLite Patient Registry", f"{len(records)} screening session(s) stored", "Available"),
             (_SVG["file_text"], "fpdf2 Clinical PDF Generator", "Structured multi-page report export", "Ready"),
         ]
@@ -1542,11 +1576,13 @@ def _render_system_status(
             {
                 "Classifier": f"★ {m}" if m == winning_model else m,
                 "ROC-AUC": d["roc_auc_mean"],
-                "PR-AUC": d["pr_auc_mean"],
+                "Accuracy": d["accuracy_mean"],
                 "F1-Score": d["f1_mean"],
                 "Balanced Acc": d["balanced_accuracy_mean"],
                 "Sensitivity": d["sensitivity_mean"],
                 "Specificity": d["specificity_mean"],
+                "Subj-Agg AUC": d.get("subject_level_cv", {}).get("roc_auc", d["roc_auc_mean"]),
+                "Subj-Agg Acc": d.get("subject_level_cv", {}).get("accuracy", d["accuracy_mean"]),
             }
             for m, d in metrics_summary["benchmarks"].items()
         ]

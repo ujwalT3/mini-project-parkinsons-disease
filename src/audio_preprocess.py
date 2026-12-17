@@ -14,6 +14,7 @@ from typing import List, Tuple, Union
 import librosa
 import numpy as np
 import soundfile as sf
+from scipy.ndimage import gaussian_filter1d
 from scipy.signal import butter, istft, medfilt, sosfiltfilt, stft
 
 TARGET_SR: int = 16000
@@ -141,8 +142,8 @@ def _apply_vocal_bandpass(
     return sosfiltfilt(sos, y).astype(np.float32)
 
 
-def _attenuate_stationary_noise(y: np.ndarray, sr: int) -> np.ndarray:
-    """Gentle spectral attenuation of stationary room/mic noise floor estimated from quietest 10% frames."""
+def _attenuate_stationary_noise(y: np.ndarray, sr: int, snr_db: float = 22.0) -> np.ndarray:
+    """Noise-adaptive spectral Wiener filter suppressing stationary room noise and MP3 musical artifacts."""
     if len(y) < 1024:
         return y
     _, _, Z = stft(y, fs=sr, nperseg=512, noverlap=384)
@@ -150,14 +151,28 @@ def _attenuate_stationary_noise(y: np.ndarray, sr: int) -> np.ndarray:
     frame_energy = np.sum(mag ** 2, axis=0)
     if frame_energy.size < 5:
         return y
-    thresh = np.percentile(frame_energy, 10)
+    thresh = np.percentile(frame_energy, 12)
     noise_frames = mag[:, frame_energy <= thresh]
     if noise_frames.shape[1] < 1:
         return y
-    noise_profile = np.median(noise_frames, axis=1, keepdims=True)
-    gain = np.maximum(1.0 - 1.4 * (noise_profile / (mag + 1e-9)), 0.12)
+    noise_psd = np.mean(noise_frames ** 2, axis=1, keepdims=True)
+    alpha = 1.3 + float(np.clip((25.0 - snr_db) / 5.0, 0.0, 1.8))
+    sig_psd = np.maximum(mag ** 2 - alpha * noise_psd, 0.0)
+    gain = np.maximum(sig_psd / (sig_psd + alpha * noise_psd + 1e-12), 0.05)
+    if gain.shape[1] >= 3:
+        gain[:, 1:-1] = 0.25 * gain[:, :-2] + 0.50 * gain[:, 1:-1] + 0.25 * gain[:, 2:]
     _, y_clean = istft(Z * gain, fs=sr, nperseg=512, noverlap=384)
     return y_clean[: len(y)].astype(np.float32)
+
+
+def _level_slow_breath_envelope(y: np.ndarray, sr: int) -> np.ndarray:
+    """Normalize ultra-slow (<0.5 Hz) exhalation volume fade-outs while preserving 4-8 Hz vocal tremor."""
+    if len(y) < int(1.0 * sr):
+        return y
+    sq_env = gaussian_filter1d(y.astype(np.float64) ** 2, sigma=0.35 * sr, mode="nearest")
+    rms_env = np.sqrt(np.maximum(sq_env, 1e-10))
+    med_env = float(np.median(rms_env))
+    return (y * np.clip(med_env / rms_env, 0.5, 2.0)).astype(np.float32)
 
 
 def preprocess_audio(
@@ -192,7 +207,7 @@ def preprocess_audio(
 
     # Suppress sub-vocal room rumble (<75 Hz), high hiss (>4.5 kHz), and stationary noise floor
     y_work = _apply_vocal_bandpass(y_work, sr=sr)
-    y_work = _attenuate_stationary_noise(y_work, sr=sr)
+    y_work = _attenuate_stationary_noise(y_work, sr=sr, snr_db=snr_db)
 
     # Pre-normalize before dB-referenced silence trimming
     work_peak = float(np.max(np.abs(y_work)))
@@ -215,9 +230,15 @@ def preprocess_audio(
             f"Please record at least {RECOMMENDED_DURATION_S:.1f}s of sustained '/a/' phonation."
         )
 
-    # Apply odd-sized median filter to suppress impulse clicks while preserving periodicity
+    y_trimmed = _level_slow_breath_envelope(y_trimmed, sr=sr)
+
+    # Apply conditional transient impulse despiker so glottal peaks remain unflattened
     if median_kernel >= 3 and median_kernel % 2 == 1:
-        y_clean = medfilt(y_trimmed, kernel_size=median_kernel).astype(np.float32)
+        y_med = medfilt(y_trimmed, kernel_size=median_kernel).astype(np.float32)
+        trimmed_rms = float(np.sqrt(np.mean(np.square(y_trimmed)))) + 1e-8
+        y_clean = np.where(
+            np.abs(y_trimmed - y_med) > 2.5 * trimmed_rms, y_med, y_trimmed
+        ).astype(np.float32)
     else:
         y_clean = y_trimmed.astype(np.float32)
 

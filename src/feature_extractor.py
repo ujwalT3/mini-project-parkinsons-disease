@@ -10,10 +10,11 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Mapping, Optional, Tuple, Union
 
 import librosa
 import numpy as np
+import pandas as pd
 import parselmouth
 from parselmouth.praat import call
 
@@ -316,3 +317,57 @@ def extract_librosa_visuals(
         rms_times=rms_times,
         spectral_centroid_mean_hz=centroid_mean,
     )
+
+
+MODEL_BASE_FEATURES: List[str] = [f for f in FEATURE_NAMES if f != "fo_hz"]
+
+ENGINEERED_FEATURE_PARENTS: Dict[str, Tuple[str, ...]] = {
+    "jitter_ppq5_to_local": ("jitter_ppq5", "jitter_local"),
+    "shimmer_apq11_to_local": ("shimmer_apq11", "shimmer_local"),
+    "shimmer_apq11_to_apq3": ("shimmer_apq11", "shimmer_apq3"),
+    "shimmer_apq5_to_apq3": ("shimmer_apq5", "shimmer_apq3"),
+    "jitter_to_shimmer": ("jitter_local", "shimmer_local"),
+    "hnr_per_shimmer_db": ("hnr", "shimmer_db"),
+    "log_jitter_abs": ("jitter_abs",),
+    "log_nhr": ("nhr",),
+    "avqi_proxy": ("shimmer_db", "shimmer_apq11", "hnr"),
+    "perturbation_index": ("jitter_local", "shimmer_local", "hnr"),
+}
+
+MODEL_ENGINEERED_FEATURES: List[str] = MODEL_BASE_FEATURES + list(
+    ENGINEERED_FEATURE_PARENTS.keys()
+)
+
+
+def build_model_feature_frame(
+    source: Union[pd.DataFrame, Mapping[str, float]],
+) -> pd.DataFrame:
+    """Compute sex-invariant 11 Praat features plus 10 scale-invariant & AVQI biomarkers.
+
+    Shared between training (``src/train_pipeline.py``) and live inference
+    (``src/explainer.py``) so feature ordering and transformations are identical.
+    """
+    if isinstance(source, pd.DataFrame):
+        df = source[MODEL_BASE_FEATURES].astype(float).copy()
+    else:
+        df = pd.DataFrame(
+            [{k: float(source[k]) for k in MODEL_BASE_FEATURES}],
+            columns=MODEL_BASE_FEATURES,
+        )
+
+    eps = 1e-7
+    df["jitter_ppq5_to_local"] = df["jitter_ppq5"] / (df["jitter_local"] + eps)
+    df["shimmer_apq11_to_local"] = df["shimmer_apq11"] / (df["shimmer_local"] + eps)
+    df["shimmer_apq11_to_apq3"] = df["shimmer_apq11"] / (df["shimmer_apq3"] + eps)
+    df["shimmer_apq5_to_apq3"] = df["shimmer_apq5"] / (df["shimmer_apq3"] + eps)
+    df["jitter_to_shimmer"] = df["jitter_local"] / (df["shimmer_local"] + eps)
+    df["hnr_per_shimmer_db"] = df["hnr"] / (df["shimmer_db"] + 0.05)
+    df["log_jitter_abs"] = np.log1p(np.maximum(df["jitter_abs"], 0.0) * 1e5)
+    df["log_nhr"] = np.log1p(np.maximum(df["nhr"], 0.0) * 100.0)
+    df["avqi_proxy"] = 2.0 * df["shimmer_db"] + 10.0 * df["shimmer_apq11"] - 0.12 * df["hnr"]
+    df["perturbation_index"] = (
+        np.log1p(np.maximum(df["jitter_local"], 0.0) * 1000.0)
+        + np.log1p(np.maximum(df["shimmer_local"], 0.0) * 100.0)
+        - 0.1 * df["hnr"]
+    )
+    return df[MODEL_ENGINEERED_FEATURES]

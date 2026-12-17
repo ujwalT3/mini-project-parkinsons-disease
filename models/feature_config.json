@@ -24,7 +24,17 @@
     "shimmer_apq5",
     "shimmer_apq11",
     "nhr",
-    "hnr"
+    "hnr",
+    "jitter_ppq5_to_local",
+    "shimmer_apq11_to_local",
+    "shimmer_apq11_to_apq3",
+    "shimmer_apq5_to_apq3",
+    "jitter_to_shimmer",
+    "hnr_per_shimmer_db",
+    "log_jitter_abs",
+    "log_nhr",
+    "avqi_proxy",
+    "perturbation_index"
   ],
   "risk_thresholds": {
     "low_max": 0.4,
@@ -255,5 +265,9 @@
         "q75": 23.322
       }
     }
+  },
+  "screening_calibration": {
+    "training_prior": 0.459459,
+    "screening_prior": 0.32
   }
 }

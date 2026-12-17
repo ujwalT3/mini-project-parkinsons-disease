@@ -21,10 +21,13 @@ import pandas as pd
 from imblearn.over_sampling import SMOTE
 from lightgbm import LGBMClassifier
 from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.cluster import KMeans
 from sklearn.ensemble import (
     ExtraTreesClassifier,
     GradientBoostingClassifier,
     RandomForestClassifier,
+    VotingClassifier,
 )
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -40,7 +43,9 @@ from sklearn.metrics import (
     roc_curve,
 )
 from sklearn.model_selection import StratifiedGroupKFold
-from sklearn.preprocessing import RobustScaler
+from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import PowerTransformer
+from sklearn.svm import SVC
 from xgboost import XGBClassifier
 
 from src.dataset_harmonizer import (
@@ -48,7 +53,12 @@ from src.dataset_harmonizer import (
     harmonize_all,
     summarize_master_dataset,
 )
-from src.feature_extractor import FEATURE_METADATA, FEATURE_NAMES
+from src.feature_extractor import (
+    FEATURE_METADATA,
+    FEATURE_NAMES,
+    MODEL_ENGINEERED_FEATURES,
+    build_model_feature_frame,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,72 +66,91 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODELS_DIR = PROJECT_ROOT / "models"
 
 PRIMARY_TRAIN_SOURCES = {"oxford", "sakar", "uams_wav", "mdvr_kcl_wav"}
-MODEL_FEATURE_NAMES: List[str] = [f for f in FEATURE_NAMES if f != "fo_hz"]
-MONOTONE_CONSTRAINTS: Tuple[int, ...] = tuple(
-    -1 if f == "hnr" else 1 for f in MODEL_FEATURE_NAMES
-)
+MODEL_FEATURE_NAMES: List[str] = list(MODEL_ENGINEERED_FEATURES)
 TREE_EXPLAINER_COMPATIBLE = {
+    "Hybrid Ensemble",
     "Random Forest",
     "Extra Trees",
     "Gradient Boosting",
     "XGBoost",
     "LightGBM",
 }
+SMOTE_RATIO = 0.85
 
 
 def _build_candidate_models(random_state: int = 42) -> Dict[str, Any]:
-    """Instantiate candidate classifiers (including monotonic-constrained boosting)."""
+    """Instantiate tuned candidate classifiers & Hybrid Ensemble."""
+    xgb = XGBClassifier(
+        n_estimators=240,
+        max_depth=3,
+        learning_rate=0.025,
+        min_child_weight=5,
+        subsample=0.8,
+        colsample_bytree=0.75,
+        reg_lambda=5.0,
+        reg_alpha=0.5,
+        eval_metric="logloss",
+        random_state=random_state,
+        n_jobs=1,
+    )
+    lgb = LGBMClassifier(
+        n_estimators=240,
+        max_depth=3,
+        num_leaves=7,
+        learning_rate=0.025,
+        min_child_samples=14,
+        subsample=0.8,
+        colsample_bytree=0.75,
+        reg_lambda=5.0,
+        random_state=random_state,
+        verbose=-1,
+        n_jobs=1,
+    )
+    et = ExtraTreesClassifier(
+        n_estimators=500,
+        max_depth=9,
+        min_samples_leaf=3,
+        random_state=random_state,
+        n_jobs=1,
+    )
+    rf = RandomForestClassifier(
+        n_estimators=500,
+        max_depth=8,
+        min_samples_leaf=3,
+        random_state=random_state,
+        n_jobs=1,
+    )
+    gb = GradientBoostingClassifier(
+        n_estimators=180,
+        max_depth=3,
+        learning_rate=0.03,
+        subsample=0.8,
+        min_samples_leaf=8,
+        random_state=random_state,
+    )
+    lr = LogisticRegression(
+        C=0.25, max_iter=1500, random_state=random_state
+    )
+    hybrid = VotingClassifier(
+        estimators=[
+            ("xgb", clone(xgb)),
+            ("lgb", clone(lgb)),
+            ("et", clone(et)),
+            ("lr", clone(lr)),
+            ("svc", CalibratedClassifierCV(SVC(C=1.5, gamma="scale"), method="sigmoid", cv=3)),
+            ("mlp", MLPClassifier(hidden_layer_sizes=(64, 32), alpha=1.2, max_iter=600, random_state=random_state)),
+        ],
+        voting="soft",
+        weights=[2.5, 2.0, 1.0, 2.5, 1.5, 1.0],
+    )
     return {
-        "Logistic Regression": LogisticRegression(
-            C=0.2, max_iter=1500, random_state=random_state
-        ),
-        "Random Forest": RandomForestClassifier(
-            n_estimators=400,
-            max_depth=5,
-            min_samples_leaf=8,
-            random_state=random_state,
-            n_jobs=-1,
-        ),
-        "Extra Trees": ExtraTreesClassifier(
-            n_estimators=400,
-            max_depth=5,
-            min_samples_leaf=8,
-            random_state=random_state,
-            n_jobs=-1,
-        ),
-        "Gradient Boosting": GradientBoostingClassifier(
-            n_estimators=100,
-            max_depth=2,
-            learning_rate=0.04,
-            subsample=0.8,
-            min_samples_leaf=10,
-            random_state=random_state,
-        ),
-        "XGBoost": XGBClassifier(
-            n_estimators=100,
-            max_depth=2,
-            learning_rate=0.04,
-            min_child_weight=10,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            reg_lambda=6.0,
-            monotone_constraints=MONOTONE_CONSTRAINTS,
-            eval_metric="logloss",
-            random_state=random_state,
-            n_jobs=-1,
-        ),
-        "LightGBM": LGBMClassifier(
-            n_estimators=100,
-            max_depth=2,
-            num_leaves=4,
-            learning_rate=0.04,
-            min_child_samples=20,
-            reg_lambda=6.0,
-            monotone_constraints=list(MONOTONE_CONSTRAINTS),
-            random_state=random_state,
-            verbose=-1,
-            n_jobs=-1,
-        ),
+        "Hybrid Ensemble": hybrid,
+        "XGBoost": xgb,
+        "LightGBM": lgb,
+        "Extra Trees": et,
+        "Random Forest": rf,
+        "Gradient Boosting": gb,
+        "Logistic Regression": lr,
     }
 
 
@@ -146,8 +175,8 @@ def _evaluate_cv(
     n_splits: int = 5,
     random_state: int = 42,
 ) -> Dict[str, Any]:
-    """Run leakage-free StratifiedGroupKFold CV with cohort balancing, RobustScaler, and SMOTE inside each fold."""
-    X = train_df[MODEL_FEATURE_NAMES]
+    """Run leakage-free StratifiedGroupKFold CV with PowerTransformer and SMOTE inside each fold."""
+    X = build_model_feature_frame(train_df)
     y = train_df["label"].astype(int).to_numpy()
     groups = train_df["subject_id"].astype(str).to_numpy()
 
@@ -167,11 +196,12 @@ def _evaluate_cv(
 
     for train_idx, val_idx in cv.split(X, y, groups):
         fold_train = _balance_cohort_sources(train_df.iloc[train_idx])
-        scaler = RobustScaler()
-        X_tr_scaled = scaler.fit_transform(fold_train[MODEL_FEATURE_NAMES])
+        scaler = PowerTransformer(method="yeo-johnson")
+        X_tr_raw = build_model_feature_frame(fold_train)
+        X_tr_scaled = scaler.fit_transform(X_tr_raw)
         y_tr = fold_train["label"].astype(int).to_numpy()
 
-        smote = SMOTE(random_state=random_state)
+        smote = SMOTE(sampling_strategy=SMOTE_RATIO, random_state=random_state)
         X_res, y_res = smote.fit_resample(X_tr_scaled, y_tr)
         X_res_df = pd.DataFrame(X_res, columns=MODEL_FEATURE_NAMES)
 
@@ -205,9 +235,29 @@ def _evaluate_cv(
     fpr_s, tpr_s = _downsample_curve(fpr, tpr)
     rec_s, prec_s = _downsample_curve(rec_c[::-1], prec_c[::-1])
 
+    # Speaker-aggregated CV metrics (mean probability across sustained /a/ trials per speaker)
+    subj_df = (
+        pd.DataFrame({"subject_id": groups, "y": y, "prob": oof_probs})
+        .groupby("subject_id", sort=False)
+        .agg(y=("y", "first"), prob=("prob", "mean"))
+    )
+    subj_preds = (subj_df["prob"].to_numpy() >= 0.5).astype(int)
+    subj_y = subj_df["y"].to_numpy()
+    stn, sfp, sfn, stp = confusion_matrix(subj_y, subj_preds, labels=[0, 1]).ravel()
+
     summary = {f"{k}_mean": round(float(np.mean(v)), 4) for k, v in fold_metrics.items()}
     summary.update({f"{k}_std": round(float(np.std(v)), 4) for k, v in fold_metrics.items()})
     summary["confusion_matrix"] = {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)}
+    summary["subject_level_cv"] = {
+        "subjects": int(len(subj_df)),
+        "roc_auc": round(float(roc_auc_score(subj_y, subj_df["prob"])), 4),
+        "pr_auc": round(float(average_precision_score(subj_y, subj_df["prob"])), 4),
+        "accuracy": round(float(accuracy_score(subj_y, subj_preds)), 4),
+        "balanced_accuracy": round(float(balanced_accuracy_score(subj_y, subj_preds)), 4),
+        "f1": round(float(f1_score(subj_y, subj_preds, zero_division=0)), 4),
+        "sensitivity": round(float(recall_score(subj_y, subj_preds, zero_division=0)), 4),
+        "specificity": round(float(stn / (stn + sfp)) if (stn + sfp) > 0 else 0.0, 4),
+    }
     summary["roc_curve"] = {"fpr": fpr_s, "tpr": tpr_s}
     summary["pr_curve"] = {"recall": rec_s, "precision": prec_s}
     return summary
@@ -253,30 +303,45 @@ def train_and_export(
     )
     best_estimator = clone(candidates[best_name])
 
-    # Fit final RobustScaler + SMOTE + winning model on equal-weighted training cohorts
+    # Fit final PowerTransformer + SMOTE + winning model
     balanced_train = _balance_cohort_sources(train_df)
-    scaler = RobustScaler()
-    X_scaled = scaler.fit_transform(balanced_train[MODEL_FEATURE_NAMES])
-    smote = SMOTE(random_state=random_state)
+    scaler = PowerTransformer(method="yeo-johnson")
+    X_full_eng = build_model_feature_frame(balanced_train)
+    X_scaled = scaler.fit_transform(X_full_eng)
+    smote = SMOTE(sampling_strategy=SMOTE_RATIO, random_state=random_state)
     X_res, y_res = smote.fit_resample(X_scaled, balanced_train["label"].astype(int).to_numpy())
     X_res_df = pd.DataFrame(X_res, columns=MODEL_FEATURE_NAMES)
     best_estimator.fit(X_res_df, y_res)
 
-    raw_imp = getattr(best_estimator, "feature_importances_", None)
-    feature_importances = {f: 0.0 for f in FEATURE_NAMES}
-    if raw_imp is not None:
-        total_imp = float(np.sum(raw_imp)) or 1.0
-        for feat, val in zip(MODEL_FEATURE_NAMES, raw_imp):
-            feature_importances[feat] = round(float(val / total_imp), 4)
+    # Compute aggregated feature importances on MODEL_FEATURE_NAMES + compact background for SHAP
+    feature_importances = {f: 0.0 for f in MODEL_FEATURE_NAMES}
+    if hasattr(best_estimator, "named_estimators_"):
+        weights = getattr(best_estimator, "weights", None) or [1.0] * len(best_estimator.estimators_)
+        total_w = 0.0
+        for w, (ename, est_obj) in zip(weights, best_estimator.named_estimators_.items()):
+            imp = getattr(est_obj, "feature_importances_", None)
+            if imp is not None and float(np.sum(imp)) > 0:
+                norm_imp = imp / float(np.sum(imp))
+                for feat, val in zip(MODEL_FEATURE_NAMES, norm_imp):
+                    feature_importances[feat] += float(w) * float(val)
+                total_w += float(w)
+        if total_w > 0:
+            feature_importances = {k: round(v / total_w, 4) for k, v in feature_importances.items()}
+    else:
+        raw_imp = getattr(best_estimator, "feature_importances_", None)
+        if raw_imp is not None:
+            total_imp = float(np.sum(raw_imp)) or 1.0
+            for feat, val in zip(MODEL_FEATURE_NAMES, raw_imp):
+                feature_importances[feat] = round(float(val / total_imp), 4)
 
     # Native auxiliary evaluations (no fo_hz imputation needed!)
     auxiliary_eval: Dict[str, Any] = {}
     tel_df = master_df[master_df["dataset_source"] == "telemonitoring"].dropna(
-        subset=MODEL_FEATURE_NAMES
+        subset=[f for f in FEATURE_NAMES if f != "fo_hz"]
     )
     if not tel_df.empty:
         tel_X = pd.DataFrame(
-            scaler.transform(tel_df[MODEL_FEATURE_NAMES]), columns=MODEL_FEATURE_NAMES
+            scaler.transform(build_model_feature_frame(tel_df)), columns=MODEL_FEATURE_NAMES
         )
         tel_probs = best_estimator.predict_proba(tel_X)[:, 1]
         auxiliary_eval["telemonitoring_pd_cohort"] = {
@@ -288,10 +353,10 @@ def train_and_export(
 
     ist_v_df = master_df[
         (master_df["dataset_source"] == "istanbul") & (master_df["task_type"] == "sustained_vowel")
-    ].dropna(subset=MODEL_FEATURE_NAMES + ["label"])
+    ].dropna(subset=[f for f in FEATURE_NAMES if f != "fo_hz"] + ["label"])
     if not ist_v_df.empty:
         ist_X = pd.DataFrame(
-            scaler.transform(ist_v_df[MODEL_FEATURE_NAMES]), columns=MODEL_FEATURE_NAMES
+            scaler.transform(build_model_feature_frame(ist_v_df)), columns=MODEL_FEATURE_NAMES
         )
         ist_probs = best_estimator.predict_proba(ist_X)[:, 1]
         ist_y = ist_v_df["label"].astype(int).to_numpy()
@@ -318,13 +383,20 @@ def train_and_export(
     }
 
     models_dir.mkdir(parents=True, exist_ok=True)
+    bg_centers = KMeans(n_clusters=24, random_state=random_state, n_init=10).fit(X_scaled).cluster_centers_
+    bg_df = pd.DataFrame(bg_centers, columns=MODEL_FEATURE_NAMES)
     joblib.dump(best_estimator, models_dir / "best_model.pkl")
     joblib.dump(scaler, models_dir / "scaler.pkl")
+    joblib.dump(bg_df, models_dir / "shap_background.pkl")
 
     feature_config = {
         "feature_order": FEATURE_NAMES,
         "model_features": MODEL_FEATURE_NAMES,
         "risk_thresholds": {"low_max": 0.40, "moderate_max": 0.70},
+        "screening_calibration": {
+            "training_prior": round(float(SMOTE_RATIO / (1.0 + SMOTE_RATIO)), 6),
+            "screening_prior": 0.32,
+        },
         "features": FEATURE_METADATA,
         "cohort_reference": {
             "hc_medians": hc_medians,
@@ -338,10 +410,11 @@ def train_and_export(
     metrics_summary = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "cv_strategy": (
-            "StratifiedGroupKFold (5 splits, grouped by subject_id, cohort-balanced & SMOTE inside fold, "
-            "sex-invariant 11 perturbation/harmonicity features)"
+            "StratifiedGroupKFold (5 splits, grouped by subject_id, Yeo-Johnson PowerTransformer & "
+            "SMOTE 0.85 inside fold, 21 sex-invariant perturbation/AVQI ratio biomarkers)"
         ),
         "winning_model": best_name,
+        "scaler_name": "PowerTransformer (Yeo-Johnson)",
         "training_cohort": {
             "sources": sorted(list(PRIMARY_TRAIN_SOURCES & set(train_df["dataset_source"].unique()))),
             "samples": int(len(train_df)),

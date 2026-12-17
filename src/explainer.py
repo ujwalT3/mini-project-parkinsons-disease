@@ -23,7 +23,13 @@ import shap
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from src.feature_extractor import FEATURE_METADATA, FEATURE_NAMES
+from src.feature_extractor import (
+    ENGINEERED_FEATURE_PARENTS,
+    FEATURE_METADATA,
+    FEATURE_NAMES,
+    MODEL_ENGINEERED_FEATURES,
+    build_model_feature_frame,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODELS_DIR = PROJECT_ROOT / "models"
@@ -133,24 +139,111 @@ class VoiceScreeningExplainer:
         self.thresholds = self.feature_config.get(
             "risk_thresholds", {"low_max": 0.40, "moderate_max": 0.70}
         )
-        self.explainer = shap.TreeExplainer(self.model)
+        cal_cfg = self.feature_config.get("screening_calibration") or {}
+        self._train_prior = float(cal_cfg.get("training_prior", 0.50))
+        self._screen_prior = float(cal_cfg.get("screening_prior", self._train_prior))
+
+        bg_path = self.models_dir / "shap_background.pkl"
+        self._bg_df: Optional[pd.DataFrame] = joblib.load(bg_path) if bg_path.exists() else None
+        raw_base = 0.50
+        if self._bg_df is not None and not self._bg_df.empty:
+            raw_base = float(np.mean(self.model.predict_proba(self._bg_df)[:, 1]))
+        self._base_prob: float = self._apply_prior_calibration(raw_base)
+
+        self.explainer: Optional[shap.TreeExplainer] = None
+        self._ensemble_trees: List[Tuple[float, Any, shap.TreeExplainer, float]] = []
+        if hasattr(self.model, "named_estimators_"):
+            weights = getattr(self.model, "weights", None) or [1.0] * len(self.model.estimators_)
+            for w, (_, sub_est) in zip(weights, self.model.named_estimators_.items()):
+                try:
+                    t_exp = shap.TreeExplainer(sub_est)
+                    sub_base_p = (
+                        float(np.mean(sub_est.predict_proba(self._bg_df)[:, 1]))
+                        if self._bg_df is not None
+                        else 0.50
+                    )
+                    self._ensemble_trees.append((float(w), sub_est, t_exp, sub_base_p))
+                except Exception:
+                    continue
+        if not self._ensemble_trees:
+            self.explainer = shap.TreeExplainer(self.model)
+
+    def _apply_prior_calibration(self, raw_prob: float) -> float:
+        """Apply Saerens Bayes prior-shift calibration from SMOTE training odds to walk-in screening odds."""
+        if abs(self._screen_prior - self._train_prior) < 1e-6:
+            return float(raw_prob)
+        p = float(np.clip(raw_prob, 1e-6, 1.0 - 1e-6))
+        logit = np.log(p / (1.0 - p))
+        shift = np.log(self._screen_prior / (1.0 - self._screen_prior)) - np.log(
+            self._train_prior / (1.0 - self._train_prior)
+        )
+        return float(1.0 / (1.0 + np.exp(-(logit + shift))))
+
+    def _compute_ensemble_shap(
+        self, X_scaled: pd.DataFrame, prob: float
+    ) -> Tuple[np.ndarray, float, str]:
+        """Compute exact probability-calibrated TreeExplainer SHAP across ensemble tree members."""
+        if not self._ensemble_trees:
+            assert self.explainer is not None
+            return _extract_positive_class_shap(self.explainer, X_scaled)
+
+        weighted_sv = np.zeros(X_scaled.shape[1], dtype=float)
+        total_w = 0.0
+        for w, sub_est, t_exp, sub_base_p in self._ensemble_trees:
+            sv_sub, _, sp = _extract_positive_class_shap(t_exp, X_scaled)
+            p_sub = float(sub_est.predict_proba(X_scaled)[:, 1][0])
+            diff = p_sub - sub_base_p
+            sv_sum = float(np.sum(sv_sub))
+            if sp == "log_odds" and abs(sv_sum) > 1e-7:
+                sv_prob = sv_sub * (diff / sv_sum)
+            elif sp == "log_odds":
+                sv_prob = sv_sub * (p_sub * (1.0 - p_sub))
+            else:
+                sv_prob = sv_sub
+            weighted_sv += w * sv_prob
+            total_w += w
+
+        if total_w > 0:
+            weighted_sv /= total_w
+
+        target_diff = prob - self._base_prob
+        cur_sum = float(np.sum(weighted_sv))
+        if abs(cur_sum) > 1e-7:
+            weighted_sv *= target_diff / cur_sum
+        return weighted_sv, self._base_prob, "probability"
 
     def predict_and_explain(self, features: Dict[str, float]) -> ExplanationResult:
         """Run scaled inference and SHAP TreeExplainer attribution for one recording."""
-        row_values = [float(features[k]) for k in self.model_features]
-        X_raw = pd.DataFrame([row_values], columns=self.model_features)
+        if len(self.model_features) == len(MODEL_ENGINEERED_FEATURES):
+            X_raw = build_model_feature_frame(features)[self.model_features]
+        else:
+            row_values = [float(features[k]) for k in self.model_features]
+            X_raw = pd.DataFrame([row_values], columns=self.model_features)
         X_scaled = pd.DataFrame(self.scaler.transform(X_raw), columns=self.model_features)
 
-        prob = float(self.model.predict_proba(X_scaled)[:, 1][0])
+        raw_prob = float(self.model.predict_proba(X_scaled)[:, 1][0])
+        prob = self._apply_prior_calibration(raw_prob)
         tier = classify_risk_tier(
             prob,
             low_max=float(self.thresholds.get("low_max", 0.40)),
             moderate_max=float(self.thresholds.get("moderate_max", 0.70)),
         )
 
-        sv, base_val, space = _extract_positive_class_shap(self.explainer, X_scaled)
+        sv, base_val, space = self._compute_ensemble_shap(X_scaled, prob)
         model_shap = {feat: float(val) for feat, val in zip(self.model_features, sv)}
-        shap_dict = {feat: model_shap.get(feat, 0.0) for feat in self.feature_order}
+
+        # Map derived ratio/composite SHAP credits cleanly back onto canonical clinical biomarkers
+        agg_shap: Dict[str, float] = {feat: 0.0 for feat in self.feature_order}
+        for feat, val in model_shap.items():
+            if feat in agg_shap:
+                agg_shap[feat] += val
+            elif feat in ENGINEERED_FEATURE_PARENTS:
+                parents = ENGINEERED_FEATURE_PARENTS[feat]
+                share = val / float(len(parents))
+                for p_feat in parents:
+                    if p_feat in agg_shap:
+                        agg_shap[p_feat] += share
+        shap_dict = {feat: agg_shap[feat] for feat in self.feature_order}
 
         # Build plain-English clinical drivers sorted by |SHAP| descending
         drivers: List[Dict[str, Any]] = []
