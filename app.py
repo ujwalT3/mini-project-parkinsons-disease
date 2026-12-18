@@ -11,6 +11,8 @@ SDG:         UN SDG 3 – Good Health and Well-Being
 from __future__ import annotations
 
 import json
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -49,7 +51,7 @@ from src.feature_extractor import (
     extract_praat_features,
 )
 from src.report_generator import generate_clinical_pdf
-from src.train_pipeline import DEFAULT_MODELS_DIR, train_and_export
+from src.train_pipeline import DEFAULT_MODELS_DIR, rebuild_production_model, train_and_export
 
 PAGES = [
     "Overview",
@@ -424,33 +426,81 @@ st.markdown(
 )
 
 
-def _ensure_artifacts_ready() -> None:
-    """Ensure harmonized dataset, demo audio, and trained model artifacts exist."""
-    needed_models = [
-        DEFAULT_MODELS_DIR / "best_model.pkl",
-        DEFAULT_MODELS_DIR / "scaler.pkl",
-        DEFAULT_MODELS_DIR / "feature_config.json",
-        DEFAULT_MODELS_DIR / "metrics_summary.json",
-    ]
+def _writable_models_dir() -> Path:
+    """Return DEFAULT_MODELS_DIR if writable, otherwise a temp directory seeded with JSON configs."""
+    try:
+        DEFAULT_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        probe = DEFAULT_MODELS_DIR / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return DEFAULT_MODELS_DIR
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "neurova_models_cache"
+        fallback.mkdir(parents=True, exist_ok=True)
+        for jname in ("feature_config.json", "metrics_summary.json"):
+            src = DEFAULT_MODELS_DIR / jname
+            dst = fallback / jname
+            if src.exists() and not dst.exists():
+                shutil.copy2(src, dst)
+        return fallback
+
+
+def _probe_models_loadable(mdir: Path) -> bool:
+    """Verify serialized ML pickles unpickle cleanly under the active Python/sklearn runtime."""
+    needed = ("best_model.pkl", "scaler.pkl", "feature_config.json", "metrics_summary.json")
+    if not all((mdir / fname).exists() for fname in needed):
+        return False
+    try:
+        VoiceScreeningExplainer(mdir)
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_artifacts_ready() -> Path:
+    """Ensure harmonized dataset, demo audio, and runtime-compatible model artifacts exist."""
     if not DEFAULT_PROCESSED_PATH.exists():
         with st.spinner("Harmonizing multi-cohort UCI Parkinson's datasets..."):
             harmonize_all(output_path=DEFAULT_PROCESSED_PATH, demo_dir=DEFAULT_DEMO_DIR)
     if not any(DEFAULT_DEMO_DIR.glob("*.wav")):
         generate_sample_demo_audio(demo_dir=DEFAULT_DEMO_DIR)
-    if not all(p.exists() for p in needed_models):
-        with st.spinner("Training & benchmarking leakage-free voice screening models..."):
-            train_and_export(master_csv_path=DEFAULT_PROCESSED_PATH, models_dir=DEFAULT_MODELS_DIR)
+
+    if _probe_models_loadable(DEFAULT_MODELS_DIR):
+        active_dir = DEFAULT_MODELS_DIR
+    else:
+        fallback_dir = Path(tempfile.gettempdir()) / "neurova_models_cache"
+        if _probe_models_loadable(fallback_dir):
+            active_dir = fallback_dir
+        else:
+            target_dir = _writable_models_dir()
+            metrics_path = target_dir / "metrics_summary.json"
+            cfg_path = target_dir / "feature_config.json"
+            if metrics_path.exists() and cfg_path.exists():
+                with open(metrics_path, "r", encoding="utf-8") as f:
+                    win_name = json.load(f).get("winning_model", "Hybrid Ensemble")
+                with st.spinner("Rebuilding ML model binaries for this Python/scikit-learn runtime..."):
+                    rebuild_production_model(
+                        master_csv_path=DEFAULT_PROCESSED_PATH,
+                        models_dir=target_dir,
+                        winning_model_name=win_name,
+                    )
+            else:
+                with st.spinner("Training & benchmarking leakage-free voice screening models..."):
+                    train_and_export(master_csv_path=DEFAULT_PROCESSED_PATH, models_dir=target_dir)
+            active_dir = target_dir
+            load_explainer.clear()
     init_db(DEFAULT_DB_PATH)
+    return active_dir
 
 
 @st.cache_resource
-def load_explainer() -> VoiceScreeningExplainer:
-    return VoiceScreeningExplainer(DEFAULT_MODELS_DIR)
+def load_explainer(models_dir_str: str = str(DEFAULT_MODELS_DIR)) -> VoiceScreeningExplainer:
+    return VoiceScreeningExplainer(Path(models_dir_str))
 
 
 @st.cache_data
-def load_metrics_summary() -> Dict[str, Any]:
-    with open(DEFAULT_MODELS_DIR / "metrics_summary.json", "r", encoding="utf-8") as f:
+def load_metrics_summary(models_dir_str: str = str(DEFAULT_MODELS_DIR)) -> Dict[str, Any]:
+    with open(Path(models_dir_str) / "metrics_summary.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -1629,11 +1679,11 @@ def _render_system_status(
 
 
 def main() -> None:
-    _ensure_artifacts_ready()
+    active_models_dir = _ensure_artifacts_ready()
     _init_session_state()
 
-    explainer = load_explainer()
-    metrics_summary = load_metrics_summary()
+    explainer = load_explainer(str(active_models_dir))
+    metrics_summary = load_metrics_summary(str(active_models_dir))
     master_df = load_master_dataset()
     records = get_all_screenings(limit=250, db_path=DEFAULT_DB_PATH)
     winning_model = metrics_summary["winning_model"]

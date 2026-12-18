@@ -263,6 +263,66 @@ def _evaluate_cv(
     return summary
 
 
+def _load_primary_train_df(master_df: pd.DataFrame) -> pd.DataFrame:
+    """Filter harmonized master dataframe to primary sustained-vowel training cohorts."""
+    train_df = (
+        master_df[
+            master_df["dataset_source"].isin(PRIMARY_TRAIN_SOURCES)
+            & (master_df["task_type"] == "sustained_vowel")
+        ]
+        .dropna(subset=FEATURE_NAMES + ["label", "subject_id"])
+        .reset_index(drop=True)
+    )
+    if train_df.empty:
+        raise RuntimeError("No training rows available after filtering primary sustained-vowel cohorts.")
+    return train_df
+
+
+def _fit_and_export_bundle(
+    train_df: pd.DataFrame,
+    estimator: Any,
+    models_dir: Path,
+    random_state: int = 42,
+) -> Tuple[Any, PowerTransformer, np.ndarray]:
+    """Fit PowerTransformer + SMOTE + classifier and serialize model, scaler, and SHAP background."""
+    balanced_train = _balance_cohort_sources(train_df)
+    scaler = PowerTransformer(method="yeo-johnson")
+    X_full_eng = build_model_feature_frame(balanced_train)
+    X_scaled = scaler.fit_transform(X_full_eng)
+    smote = SMOTE(sampling_strategy=SMOTE_RATIO, random_state=random_state)
+    X_res, y_res = smote.fit_resample(X_scaled, balanced_train["label"].astype(int).to_numpy())
+    X_res_df = pd.DataFrame(X_res, columns=MODEL_FEATURE_NAMES)
+    fitted_est = clone(estimator)
+    fitted_est.fit(X_res_df, y_res)
+
+    models_dir.mkdir(parents=True, exist_ok=True)
+    bg_centers = KMeans(n_clusters=24, random_state=random_state, n_init=10).fit(X_scaled).cluster_centers_
+    bg_df = pd.DataFrame(bg_centers, columns=MODEL_FEATURE_NAMES)
+    joblib.dump(fitted_est, models_dir / "best_model.pkl")
+    joblib.dump(scaler, models_dir / "scaler.pkl")
+    joblib.dump(bg_df, models_dir / "shap_background.pkl")
+    return fitted_est, scaler, y_res
+
+
+def rebuild_production_model(
+    master_csv_path: Path = DEFAULT_PROCESSED_PATH,
+    models_dir: Path = DEFAULT_MODELS_DIR,
+    winning_model_name: str = "Hybrid Ensemble",
+    random_state: int = 42,
+) -> Path:
+    """Fast cross-version recovery: refit winning model & scaler in current Python/sklearn runtime."""
+    if not master_csv_path.exists():
+        master_df = harmonize_all(output_path=master_csv_path)
+    else:
+        master_df = pd.read_csv(master_csv_path)
+
+    train_df = _load_primary_train_df(master_df)
+    candidates = _build_candidate_models(random_state=random_state)
+    est = candidates.get(winning_model_name) or candidates["Hybrid Ensemble"]
+    _fit_and_export_bundle(train_df, est, models_dir=models_dir, random_state=random_state)
+    return models_dir
+
+
 def train_and_export(
     master_csv_path: Path = DEFAULT_PROCESSED_PATH,
     models_dir: Path = DEFAULT_MODELS_DIR,
@@ -275,18 +335,7 @@ def train_and_export(
         master_df = pd.read_csv(master_csv_path)
 
     dataset_summary = summarize_master_dataset(master_df)
-
-    train_df = (
-        master_df[
-            master_df["dataset_source"].isin(PRIMARY_TRAIN_SOURCES)
-            & (master_df["task_type"] == "sustained_vowel")
-        ]
-        .dropna(subset=FEATURE_NAMES + ["label", "subject_id"])
-        .reset_index(drop=True)
-    )
-
-    if train_df.empty:
-        raise RuntimeError("No training rows available after filtering primary sustained-vowel cohorts.")
+    train_df = _load_primary_train_df(master_df)
 
     y = train_df["label"].astype(int).to_numpy()
     candidates = _build_candidate_models(random_state=random_state)
@@ -301,17 +350,9 @@ def train_and_export(
         eligible,
         key=lambda n: (benchmarks[n]["roc_auc_mean"], benchmarks[n]["balanced_accuracy_mean"]),
     )
-    best_estimator = clone(candidates[best_name])
-
-    # Fit final PowerTransformer + SMOTE + winning model
-    balanced_train = _balance_cohort_sources(train_df)
-    scaler = PowerTransformer(method="yeo-johnson")
-    X_full_eng = build_model_feature_frame(balanced_train)
-    X_scaled = scaler.fit_transform(X_full_eng)
-    smote = SMOTE(sampling_strategy=SMOTE_RATIO, random_state=random_state)
-    X_res, y_res = smote.fit_resample(X_scaled, balanced_train["label"].astype(int).to_numpy())
-    X_res_df = pd.DataFrame(X_res, columns=MODEL_FEATURE_NAMES)
-    best_estimator.fit(X_res_df, y_res)
+    best_estimator, scaler, y_res = _fit_and_export_bundle(
+        train_df, candidates[best_name], models_dir=models_dir, random_state=random_state
+    )
 
     # Compute aggregated feature importances on MODEL_FEATURE_NAMES + compact background for SHAP
     feature_importances = {f: 0.0 for f in MODEL_FEATURE_NAMES}
@@ -381,13 +422,6 @@ def train_and_export(
         }
         for f in FEATURE_NAMES
     }
-
-    models_dir.mkdir(parents=True, exist_ok=True)
-    bg_centers = KMeans(n_clusters=24, random_state=random_state, n_init=10).fit(X_scaled).cluster_centers_
-    bg_df = pd.DataFrame(bg_centers, columns=MODEL_FEATURE_NAMES)
-    joblib.dump(best_estimator, models_dir / "best_model.pkl")
-    joblib.dump(scaler, models_dir / "scaler.pkl")
-    joblib.dump(bg_df, models_dir / "shap_background.pkl")
 
     feature_config = {
         "feature_order": FEATURE_NAMES,
