@@ -10,6 +10,7 @@ SDG:         UN SDG 3 – Good Health and Well-Being
 
 from __future__ import annotations
 
+import importlib
 import json
 import shutil
 import tempfile
@@ -50,8 +51,9 @@ from src.feature_extractor import (
     extract_librosa_visuals,
     extract_praat_features,
 )
+import src.train_pipeline as _train_pipeline
 from src.report_generator import generate_clinical_pdf
-from src.train_pipeline import DEFAULT_MODELS_DIR, rebuild_production_model, train_and_export
+from src.train_pipeline import DEFAULT_MODELS_DIR, train_and_export
 
 PAGES = [
     "Overview",
@@ -473,20 +475,21 @@ def _ensure_artifacts_ready() -> Path:
             active_dir = fallback_dir
         else:
             target_dir = _writable_models_dir()
+            importlib.reload(_train_pipeline)
             metrics_path = target_dir / "metrics_summary.json"
             cfg_path = target_dir / "feature_config.json"
-            if metrics_path.exists() and cfg_path.exists():
+            if metrics_path.exists() and cfg_path.exists() and hasattr(_train_pipeline, "rebuild_production_model"):
                 with open(metrics_path, "r", encoding="utf-8") as f:
                     win_name = json.load(f).get("winning_model", "Hybrid Ensemble")
                 with st.spinner("Rebuilding ML model binaries for this Python/scikit-learn runtime..."):
-                    rebuild_production_model(
+                    _train_pipeline.rebuild_production_model(
                         master_csv_path=DEFAULT_PROCESSED_PATH,
                         models_dir=target_dir,
                         winning_model_name=win_name,
                     )
             else:
                 with st.spinner("Training & benchmarking leakage-free voice screening models..."):
-                    train_and_export(master_csv_path=DEFAULT_PROCESSED_PATH, models_dir=target_dir)
+                    _train_pipeline.train_and_export(master_csv_path=DEFAULT_PROCESSED_PATH, models_dir=target_dir)
             active_dir = target_dir
             load_explainer.clear()
     init_db(DEFAULT_DB_PATH)
